@@ -411,15 +411,16 @@ func (g *StartupGate) handleComplete(w http.ResponseWriter, r *http.Request) {
 		}
 		err = g.setInitialCredentials(req.Password, req.SecondaryPassword, req.LockPassword)
 	case startupGateRepairConfig:
-		err = VerifyRecoveryPassword(g.dataDir, req.Password)
-		if err == nil {
-			_, err = g.store.RestoreLastGoodConfig()
+		if err := VerifyRecoveryPassword(g.dataDir, req.Password); err != nil {
+			writeStartupGateJSON(w, false, g.t("startup_page.err_repair_wrong_password", nil))
+			return
 		}
+		_, err = g.store.RestoreLastGoodConfig()
 	default:
 		err = fmt.Errorf("unsupported startup mode")
 	}
 	if err != nil {
-		message := g.t("startup_page.err_repair_wrong_password", nil)
+		message := g.t("startup_page.err_repair_config_failed", nil)
 		if g.mode != startupGateRepairConfig {
 			var recoveryErr *RecoveryPasswordError
 			if errors.As(err, &recoveryErr) && recoveryErr.Code == "weak_password" {

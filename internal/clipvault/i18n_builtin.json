@@ -574,6 +574,13 @@
     "EnUS": "The recovery password is incorrect; the configuration cannot be repaired"
   },
   {
+    "Key": "startup_page.err_repair_config_failed",
+    "Module": "startup",
+    "Description": "错误：恢复密码验证通过但配置恢复失败",
+    "ZhCN": "恢复密码验证通过，但无法恢复最近一次有效配置。请检查备用配置与当前版本是否匹配，以及数据目录是否可写。",
+    "EnUS": "The recovery password was verified, but the last valid configuration could not be restored. Check that the backup configuration matches this version and that the data directory is writable."
+  },
+  {
     "Key": "startup_page.err_recovery_rule",
     "Module": "startup",
     "Description": "错误：恢复密码规则（{n} 参数）",
