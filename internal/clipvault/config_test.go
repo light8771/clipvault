@@ -503,17 +503,11 @@ func TestValidateDirBackupEnabled(t *testing.T) {
 		cfg     DirBackupConfig
 		wantErr bool
 	}{
-		{name: "complete cvexport", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "cvexport", Password: "pw"}},
-		{name: "complete json", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "json", Password: "pw"}},
-		{name: "complete xlsx", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "xlsx", Password: "pw"}},
-		{name: "missing format", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "", Password: "pw"}, wantErr: true},
-		{name: "unknown format", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "csv", Password: "pw"}, wantErr: true},
-		{name: "missing dir", cfg: DirBackupConfig{Interval: 24, Format: "json", Password: "pw"}, wantErr: true},
-		{name: "missing interval", cfg: DirBackupConfig{Dir: `D:\bak`, Format: "json", Password: "pw"}, wantErr: true},
-		{name: "interval above maximum", cfg: DirBackupConfig{Interval: 721, Dir: `D:\bak`, Format: "json", Password: "pw"}, wantErr: true},
-		{name: "cvexport missing password", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "cvexport"}, wantErr: true},
-		{name: "json missing password", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "json"}, wantErr: true},
-		{name: "xlsx missing password", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Format: "xlsx"}, wantErr: true},
+		{name: "complete cvexport", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`, Password: "pw"}},
+		{name: "missing dir", cfg: DirBackupConfig{Interval: 24, Password: "pw"}, wantErr: true},
+		{name: "missing interval", cfg: DirBackupConfig{Dir: `D:\bak`, Password: "pw"}, wantErr: true},
+		{name: "interval above maximum", cfg: DirBackupConfig{Interval: 721, Dir: `D:\bak`, Password: "pw"}, wantErr: true},
+		{name: "cvexport missing password", cfg: DirBackupConfig{Interval: 24, Dir: `D:\bak`}, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -532,7 +526,7 @@ func TestValidateEmailBackupEnabled(t *testing.T) {
 	complete := EmailBackupConfig{
 		Interval: 24, SMTPHost: "smtp.example.com", SMTPPort: 587,
 		SMTPUser: "user@example.com", SMTPPass: "pass", From: "a@x.com", To: "b@x.com",
-		Format: "cvexport", Password: "pw", Subject: "备份 {time}", Body: "文件 {filename}", Style: "card", AccentColor: "#16A34A",
+		Password: "pw", Subject: "备份 {time}", Body: "文件 {filename}", Style: "card", AccentColor: "#16A34A",
 		MaxPartSize: 20 << 20,
 	}
 	tests := []struct {
@@ -560,13 +554,8 @@ func TestValidateEmailBackupEnabled(t *testing.T) {
 		{name: "invalid style", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Style = "custom"; return c }(complete), wantErr: true},
 		{name: "invalid accent color", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.AccentColor = "green"; return c }(complete), wantErr: true},
 		{name: "missing export password", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Password = ""; return c }(complete), wantErr: true},
-		{name: "unknown format", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Format = "csv"; return c }(complete), wantErr: true},
 		{name: "part limit below minimum", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.MaxPartSize = (1 << 20) - 1; return c }(complete), wantErr: true},
 		{name: "part limit above maximum", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.MaxPartSize = (50 << 20) + 1; return c }(complete), wantErr: true},
-		{name: "json no password rejected", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Format = "json"; c.Password = ""; return c }(complete), wantErr: true},
-		{name: "xlsx no password rejected", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Format = "xlsx"; c.Password = ""; return c }(complete), wantErr: true},
-		{name: "json with password ok", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Format = "json"; return c }(complete)},
-		{name: "xlsx with password ok", cfg: func(c EmailBackupConfig) EmailBackupConfig { c.Format = "xlsx"; return c }(complete)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -602,7 +591,6 @@ func TestPutConfigRejectsIncompleteBackupWhenEnabled(t *testing.T) {
 	incomplete := manager.Get()
 	incomplete.Backup.DirBackup.Enabled = true
 	incomplete.Backup.DirBackup.Interval = 24
-	incomplete.Backup.DirBackup.Format = "cvexport"
 	incomplete.Backup.DirBackup.Dir = ""
 	body, err := json.Marshal(incomplete)
 	if err != nil {
@@ -633,7 +621,7 @@ func TestPutConfigRejectsIncompleteBackupWhenEnabled(t *testing.T) {
 	incomplete = manager.Get()
 	incomplete.Backup.EmailBackup = EmailBackupConfig{
 		Enabled: true, Interval: 24, SMTPHost: "smtp.example.com", SMTPPort: 587,
-		SMTPUser: "user@example.com", From: "from@example.com", To: "to@example.com", Format: "json",
+		SMTPUser: "user@example.com", From: "from@example.com", To: "to@example.com",
 	}
 	body, err = json.Marshal(incomplete)
 	if err != nil {
@@ -655,7 +643,6 @@ func TestPutConfigRejectsIncompleteBackupWhenEnabled(t *testing.T) {
 	invalidUser.Backup.EmailBackup.SMTPPass = "smtp-password"
 	invalidUser.Backup.EmailBackup.From = "from@example.com"
 	invalidUser.Backup.EmailBackup.To = "to@example.com"
-	invalidUser.Backup.EmailBackup.Format = "json"
 	body, err = json.Marshal(invalidUser)
 	if err != nil {
 		t.Fatalf("marshal invalid SMTP username: %v", err)
@@ -689,7 +676,6 @@ func TestPutConfigAcceptsCompleteBackupWhenEnabled(t *testing.T) {
 	complete.Backup.DirBackup.Enabled = true
 	complete.Backup.DirBackup.Interval = 24
 	complete.Backup.DirBackup.Dir = t.TempDir()
-	complete.Backup.DirBackup.Format = "cvexport"
 	complete.Backup.DirBackup.Password = "export-pw"
 	complete.Backup.EmailBackup.Enabled = true
 	complete.Backup.EmailBackup.Interval = 24
@@ -699,7 +685,6 @@ func TestPutConfigAcceptsCompleteBackupWhenEnabled(t *testing.T) {
 	complete.Backup.EmailBackup.SMTPPass = "smtp-pw"
 	complete.Backup.EmailBackup.From = "a@x.com"
 	complete.Backup.EmailBackup.To = "b@x.com"
-	complete.Backup.EmailBackup.Format = "cvexport"
 	complete.Backup.EmailBackup.Password = "export-pw"
 	invalidTemplate := complete
 	invalidTemplate.Backup.EmailBackup.Style = "custom"
@@ -764,7 +749,6 @@ func TestPutConfigClearsBackupPassword(t *testing.T) {
 	seed.Backup.DirBackup.Enabled = true
 	seed.Backup.DirBackup.Interval = 24
 	seed.Backup.DirBackup.Dir = t.TempDir()
-	seed.Backup.DirBackup.Format = "cvexport"
 	seed.Backup.DirBackup.Password = "secret-pw"
 	body, err := json.Marshal(seed)
 	if err != nil {
@@ -821,7 +805,6 @@ func TestPutConfigClearsBackupPassword(t *testing.T) {
 
 	// 5) 启用状态下发送 "__clear__" 应被校验拦截（任何格式都不能没有密码）
 	reject := manager.Get()
-	reject.Backup.DirBackup.Format = "json"
 	reject.Backup.DirBackup.Enabled = true
 	reject.Backup.DirBackup.Password = "__clear__"
 	body, _ = json.Marshal(reject)
@@ -833,7 +816,6 @@ func TestPutConfigClearsBackupPassword(t *testing.T) {
 
 	// 6) 新密码值应直接替换旧密码
 	replace := manager.Get()
-	replace.Backup.DirBackup.Format = "cvexport"
 	replace.Backup.DirBackup.Enabled = true
 	replace.Backup.DirBackup.Password = "brand-new-pw"
 	body, _ = json.Marshal(replace)
@@ -844,19 +826,6 @@ func TestPutConfigClearsBackupPassword(t *testing.T) {
 	}
 	if got := manager.Get().Backup.DirBackup.Password; got != "brand-new-pw" {
 		t.Fatalf("after replace password = %q, want %q", got, "brand-new-pw")
-	}
-}
-
-func TestIsBackupFormat(t *testing.T) {
-	for _, format := range []string{"cvexport", "json", "xlsx"} {
-		if !isBackupFormat(format) {
-			t.Fatalf("isBackupFormat(%q) = false, want true", format)
-		}
-	}
-	for _, format := range []string{"", "csv", "excel"} {
-		if isBackupFormat(format) {
-			t.Fatalf("isBackupFormat(%q) = true, want false", format)
-		}
 	}
 }
 
@@ -889,6 +858,31 @@ func TestResolveSecretField(t *testing.T) {
 			got := resolveSecretField(tc.newVal, tc.curVal)
 			if got != tc.want {
 				t.Fatalf("resolveSecretField(%q, %q) = %q, want %q", tc.newVal, tc.curVal, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBackupConfigRejectsRemovedFormat(t *testing.T) {
+	for _, kind := range []string{"dirBackup", "emailBackup"} {
+		t.Run(kind, func(t *testing.T) {
+			raw, err := json.Marshal(DefaultConfig())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire map[string]any
+			if err := json.Unmarshal(raw, &wire); err != nil {
+				t.Fatal(err)
+			}
+			backup := wire["backup"].(map[string]any)
+			backup[kind].(map[string]any)["format"] = "cvexport"
+			raw, err = json.Marshal(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cfg Config
+			if err := json.Unmarshal(raw, &cfg); err == nil {
+				t.Fatal("已移除的备份格式字段必须明确拒绝")
 			}
 		})
 	}

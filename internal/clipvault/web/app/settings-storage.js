@@ -390,7 +390,6 @@ export function registerSettingsStorage() {
     const dirRunOnStartup = document.getElementById('cfg-dirBackupRunOnStartup');
     const dirInterval = document.getElementById('cfg-dirBackupInterval');
     const dirDir = document.getElementById('cfg-dirBackupDir');
-    const dirFormat = document.getElementById('cfg-dirBackupFormat');
     const dirPwd = document.getElementById('cfg-dirBackupPwd');
     const dirPwdRow = document.getElementById('cfg-dirBackupPwdRow');
     const dirPwdClearRow = document.getElementById('cfg-dirBackupPwdClearRow');
@@ -399,7 +398,6 @@ export function registerSettingsStorage() {
     if (dirRunOnStartup) dirRunOnStartup.checked = !!db.runOnStartup;
     if (dirInterval) dirInterval.value = db.interval || 24;
     if (dirDir) dirDir.value = db.dir || '';
-    if (dirFormat) dirFormat.value = db.format || 'cvexport';
     const dirScope = document.getElementById('cfg-dirBackupScope');
     if (dirScope) dirScope.value = db.scope && db.scope.mode || 'full';
     const dirFullFallbackDays = document.getElementById('cfg-dirBackupFullFallbackDays');
@@ -408,8 +406,8 @@ export function registerSettingsStorage() {
     if (dirPwdClear) dirPwdClear.checked = false;
     const dirHasPwd = db.password === '__set__';
     if (dirPwdClearRow) dirPwdClearRow.style.display = dirHasPwd ? 'flex' : 'none';
-    // 目录备份仅支持加密导出：cvexport 直接加密；json/xlsx 打进 zip 后加密。
-    // 密码行恒显示，任何格式都需要加密密码。
+    // 备份固定使用加密导出，必须设置密码。
+    // 密码行恒显示。
     if (dirPwdRow) dirPwdRow.style.display = 'flex';
     const emailEnabled = document.getElementById('cfg-emailBackupEnabled');
     const emailRunOnStartup = document.getElementById('cfg-emailBackupRunOnStartup');
@@ -420,7 +418,6 @@ export function registerSettingsStorage() {
     const emailPass = document.getElementById('cfg-emailBackupSMTPPass');
     const emailFrom = document.getElementById('cfg-emailBackupFrom');
     const emailTo = document.getElementById('cfg-emailBackupTo');
-    const emailFormat = document.getElementById('cfg-emailBackupFormat');
     const emailPwd = document.getElementById('cfg-emailBackupPwd');
     const emailPwdRow = document.getElementById('cfg-emailBackupPwdRow');
     const emailPwdClearRow = document.getElementById('cfg-emailBackupPwdClearRow');
@@ -438,7 +435,6 @@ export function registerSettingsStorage() {
     if (emailPass) emailPass.value = '';
     if (emailFrom) emailFrom.value = eb.from || '';
     if (emailTo) emailTo.value = eb.to || '';
-    if (emailFormat) emailFormat.value = eb.format || 'cvexport';
     const emailScope = document.getElementById('cfg-emailBackupScope');
     if (emailScope) emailScope.value = eb.scope && eb.scope.mode || 'full';
     const emailMaxPartSize = document.getElementById('cfg-emailBackupMaxPartSize');
@@ -455,7 +451,7 @@ export function registerSettingsStorage() {
     if (emailPwdClear) emailPwdClear.checked = false;
     const emailHasPwd = eb.password === '__set__';
     if (emailPwdClearRow) emailPwdClearRow.style.display = emailHasPwd ? 'flex' : 'none';
-    // 邮件备份仅支持加密导出：任何格式都必须设置加密密码，密码行恒显示。
+    // 备份固定使用加密导出，必须设置密码。
     if (emailPwdRow) emailPwdRow.style.display = 'flex';
 
     // 加载备份状态，并在页面打开期间轮询（定时/启动备份的结果实时可见）

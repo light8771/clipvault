@@ -112,18 +112,31 @@ func (s *Store) LogSearchQuery(ctx context.Context, query string, filters map[st
 		return err
 	}
 	nowMS := time.Now().UTC().UnixMilli()
-	tx, err := s.db.BeginTx(ctx, nil)
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// 等待连接时可以取消。开始写入后，让短事务完成，避免浏览器取消搜索时
+	// 中断 DuckDB 原生调用，并触发 database/sql 自动回滚和丢弃连接。
+	writeCtx := context.WithoutCancel(ctx)
+	tx, err := conn.BeginTx(writeCtx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var lastID int64
 	var lastQuery, lastFilters string
-	err = tx.QueryRowContext(ctx,
-		`SELECT id, query, CAST(filters AS VARCHAR) FROM search_history ORDER BY id DESC LIMIT 1`).
+	// 按最大主键取末条，避开 DuckDB 对字符串列执行的 ORDER BY/LIMIT 物化路径。
+	err = tx.QueryRowContext(writeCtx,
+		`SELECT id, query, CAST(filters AS VARCHAR) FROM search_history
+		WHERE id = (SELECT MAX(id) FROM search_history)`).
 		Scan(&lastID, &lastQuery, &lastFilters)
 	if err == nil && lastQuery == query && lastFilters == string(data) {
-		_, err = tx.ExecContext(ctx,
+		_, err = tx.ExecContext(writeCtx,
 			`UPDATE search_history SET searched_at = ?, result_count = ? WHERE id = ?`,
 			nowMS, resultCount, lastID)
 		if err != nil {
@@ -134,12 +147,12 @@ func (s *Store) LogSearchQuery(ctx context.Context, query string, filters map[st
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx,
+	if _, err := tx.ExecContext(writeCtx,
 		`INSERT INTO search_history (searched_at, query, filters, result_count) VALUES (?, ?, ?, ?)`,
 		nowMS, query, string(data), resultCount); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx,
+	if _, err := tx.ExecContext(writeCtx,
 		`DELETE FROM search_history WHERE id NOT IN (
 			SELECT id FROM search_history ORDER BY id DESC LIMIT ?)`, maxSearchHistoryRows); err != nil {
 		return err

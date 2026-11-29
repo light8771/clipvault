@@ -133,13 +133,13 @@ func (cfg *Config) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	dir, err := requiredJSONObject(backup["dirBackup"], "config.backup.dirBackup",
-		"enabled", "runOnStartup", "interval", "dir", "format", "password", "scope", "fullFallbackDays")
+		"enabled", "runOnStartup", "interval", "dir", "password", "scope", "fullFallbackDays")
 	if err != nil {
 		return err
 	}
 	email, err := requiredJSONObject(backup["emailBackup"], "config.backup.emailBackup",
 		"enabled", "runOnStartup", "interval", "smtpHost", "smtpPort", "smtpUser", "smtpPass",
-		"from", "to", "format", "password", "subject", "body", "style", "accentColor",
+		"from", "to", "password", "subject", "body", "style", "accentColor",
 		"scope", "maxPartSize", "fullFallbackDays")
 	if err != nil {
 		return err
@@ -327,8 +327,7 @@ type DirBackupConfig struct {
 	RunOnStartup     bool        `json:"runOnStartup"`
 	Interval         int         `json:"interval"`         // 备份间隔(小时)
 	Dir              string      `json:"dir"`              // 目标目录路径
-	Format           string      `json:"format"`           // "json" / "xlsx" / "cvexport"（内容格式，文件始终是 .cvexport 加密容器）
-	Password         string      `json:"password"`         // 加密密码（所有格式必填；json/xlsx 会先打进 zip 再整体加密）
+	Password         string      `json:"password"`         // 加密备份密码（必填）
 	Scope            ExportScope `json:"scope"`            // 备份范围 full/range/incremental
 	FullFallbackDays int         `json:"fullFallbackDays"` // 距上次全量超过该天数后自动全量兜底，0=不自动兜底，默认7
 }
@@ -344,8 +343,7 @@ type EmailBackupConfig struct {
 	SMTPPass         string      `json:"smtpPass"` // SMTP 密码（敏感，不向前端返回明文）
 	From             string      `json:"from"`     // 发件人邮箱
 	To               string      `json:"to"`       // 收件人邮箱
-	Format           string      `json:"format"`   // "json" / "xlsx" / "cvexport"（内容格式，附件始终是 .cvexport 加密容器）
-	Password         string      `json:"password"` // 加密密码（所有格式必填；json/xlsx 会先打进 zip 再整体加密）
+	Password         string      `json:"password"` // 加密备份密码（必填）
 	Subject          string      `json:"subject"`
 	Body             string      `json:"body"`
 	Style            string      `json:"style"`

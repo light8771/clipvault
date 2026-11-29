@@ -1,7 +1,6 @@
 package clipvault
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"time"
@@ -9,20 +8,21 @@ import (
 	backuppolicy "clipboard_ext/internal/clipvault/backup"
 )
 
-// exportBackupData 导出单份数据（用于目录备份），按 scope 过滤。
-// 返回 (data, ext, exportedMaxID)：无论选择哪种内容格式，文件都是 .cvexport
-// 加密容器，ext 恒为 "cvexport"；exportedMaxID 是该次导出快照包含的
-// 最后一条记录的 id（无数据时为 0），供写水印使用，避免二次查询竞态。
-func (bs *BackupService) exportBackupData(format, password string, scope ExportScope) ([]byte, string, int64, error) {
-	if format != "json" && format != "xlsx" && format != "cvexport" {
-		return nil, "", 0, fmt.Errorf("%s: %s", templateT("backup.err_unsupported_format", nil), format)
-	}
-	var buf bytes.Buffer
-	maxID, err := bs.exportBackupTo(&buf, format, password, scope)
-	if err != nil {
-		return nil, "", 0, err
-	}
-	return buf.Bytes(), "cvexport", maxID, nil
+// 统计、确定分片边界和读取内容使用同一份快照。空范围跳过文件创建。
+func (bs *BackupService) withBackupRows(scope ExportScope, export func(*exportSnapshot, int) error) (int, error) {
+	var total int
+	err := bs.store.withBackupSnapshot(func(snapshot *exportSnapshot) error {
+		var err error
+		total, err = countInScope(snapshot.ctx, snapshot.tx, scope)
+		if err != nil {
+			return fmt.Errorf("%s: %w", templateT("backup.err_stats", nil), err)
+		}
+		if total == 0 {
+			return nil
+		}
+		return export(snapshot, total)
+	})
+	return total, err
 }
 
 // resolveBackupScope 决定本次备份实际执行的范围：incremental 模式读取水位线

@@ -1,7 +1,6 @@
 package clipvault
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -40,14 +39,9 @@ func cleanupEmailPartFiles(parts []emailBackupPartFile) {
 // exportEmailPartFilesSized is the production email path. Attachments are
 // staged on disk and later streamed one message at a time, so total backup size
 // no longer multiplies heap usage.
-func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope ExportScope) (_ []emailBackupPartFile, ext string, maxID int64, resultErr error) {
-	format := cfg.Format
-	// 邮件备份永远产出加密容器：cvexport = 加密导出；json/xlsx = 明文文件
-	// 打进 zip 后再用同一容器加密。附件扩展名恒为 cvexport。
+func (snapshot *exportSnapshot) exportEmailPartFilesSized(cfg EmailBackupConfig, scope ExportScope, total int) (_ []emailBackupPartFile, ext string, maxID int64, resultErr error) {
+	// 邮件附件固定使用加密导出。
 	ext = "cvexport"
-	if format != "json" && format != "xlsx" && format != "cvexport" {
-		return nil, "", 0, fmt.Errorf("%s: %s", templateT("backup.err_unsupported_format", nil), format)
-	}
 	if cfg.Password == "" {
 		return nil, "", 0, errors.New(templateT("backup.err_password_required", nil))
 	}
@@ -60,12 +54,8 @@ func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope 
 			cleanupEmailPartFiles(parts)
 		}
 	}()
-	total, err := bs.store.CountInScope(context.Background(), scope)
-	if err != nil {
-		return nil, "", 0, fmt.Errorf("%s: %w", templateT("backup.err_part_rows", nil), err)
-	}
 	if total <= 0 {
-		part, err := bs.exportEmailPartFile(format, cfg.Password, scope)
+		part, err := snapshot.exportEmailPartFile(cfg.Password, scope)
 		if err != nil {
 			return nil, "", 0, fmt.Errorf("%s: %w", templateT("backup.err_empty_export", nil), err)
 		}
@@ -92,7 +82,6 @@ func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope 
 
 		remaining := emailPartCandidateUpperBound(total, consumed)
 		bestRows := 0
-		bestEndID := int64(0)
 		bestPart := emailBackupPartFile{}
 		removeBest := func() {
 			if bestPart.path != "" {
@@ -101,7 +90,7 @@ func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope 
 			}
 		}
 		tryRows := func(rows int) (bool, error) {
-			endID, err := bs.store.NthIDInScopeAfter(context.Background(), scope, lastID, rows-1)
+			endID, err := nthIDInScopeAfter(snapshot.ctx, snapshot.tx, scope, lastID, rows-1)
 			if err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					return false, nil
@@ -111,7 +100,7 @@ func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope 
 			partScope := scope
 			partScope.SinceID = lastID
 			partScope.MaxID = endID
-			candidate, err := bs.exportEmailPartFile(format, cfg.Password, partScope)
+			candidate, err := snapshot.exportEmailPartFile(cfg.Password, partScope)
 			if err != nil {
 				// Format limits apply before compression, independently of MIME
 				// size. Shrink this candidate; a single row cannot be split further.
@@ -129,7 +118,7 @@ func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope 
 				if bestPart.path != "" {
 					_ = os.Remove(bestPart.path)
 				}
-				bestPart, bestEndID, bestRows = candidate, endID, rows
+				bestPart, bestRows = candidate, rows
 				return true, nil
 			}
 			_ = os.Remove(candidate.path)
@@ -173,9 +162,8 @@ func (bs *BackupService) exportEmailPartFilesSized(cfg EmailBackupConfig, scope 
 			removeBest()
 			return nil, "", 0, fmt.Errorf("%s", templateT("backup.err_single_record_too_large", map[string]any{"limit": cfg.MaxPartSize}))
 		}
-		bestPart.endID = bestEndID
 		parts = append(parts, bestPart)
-		lastID = bestEndID
+		lastID = bestPart.endID
 		consumed += bestRows
 	}
 	return parts, ext, lastID, nil
@@ -198,7 +186,7 @@ func nextEmailPartProbe(current, remaining int) int {
 	return current * 2
 }
 
-func (bs *BackupService) exportEmailPartFile(format, password string, scope ExportScope) (_ emailBackupPartFile, resultErr error) {
+func (snapshot *exportSnapshot) exportEmailPartFile(password string, scope ExportScope) (_ emailBackupPartFile, resultErr error) {
 	file, err := os.CreateTemp("", "clipvault-email-part-*.cvexport")
 	if err != nil {
 		return emailBackupPartFile{}, fmt.Errorf("%s: %w", templateT("backup.err_create_part", nil), err)
@@ -211,7 +199,8 @@ func (bs *BackupService) exportEmailPartFile(format, password string, scope Expo
 			_ = os.Remove(path)
 		}
 	}()
-	if _, err := bs.exportEmailBackupTo(file, format, password, scope); err != nil {
+	maxID, err := snapshot.exportBackupTo(file, password, scope)
+	if err != nil {
 		return emailBackupPartFile{}, err
 	}
 	if err := file.Sync(); err != nil {
@@ -221,7 +210,7 @@ func (bs *BackupService) exportEmailPartFile(format, password string, scope Expo
 		return emailBackupPartFile{}, fmt.Errorf("%s: %w", templateT("backup.err_close_part", nil), err)
 	}
 	success = true
-	return emailBackupPartFile{path: path}, nil
+	return emailBackupPartFile{path: path, endID: maxID}, nil
 }
 
 // sendBackupFailureNotice 在多片备份中途失败时发送通知邮件。

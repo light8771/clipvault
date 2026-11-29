@@ -1,7 +1,6 @@
 package clipvault
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -45,6 +44,15 @@ func TestNextEmailPartProbeGrowsBeyondFormerRowCap(t *testing.T) {
 	}
 }
 
+func backupSnapshotForTest(t *testing.T, store *Store) *exportSnapshot {
+	t.Helper()
+	snapshot, err := store.beginExportSnapshot(context.Background(), store.backupDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshot
+}
+
 func TestBackupDataCanBeImported(t *testing.T) {
 	ctx := context.Background()
 	source, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
@@ -68,26 +76,26 @@ func TestBackupDataCanBeImported(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	backup := &BackupService{store: source}
+	snapshot := backupSnapshotForTest(t, source)
+	defer snapshot.tx.Rollback()
 	for _, test := range []struct {
 		name     string
-		format   string
 		password string
 	}{
-		{name: "JSON", format: "json", password: "backup-password"},
-		{name: "XLSX", format: "xlsx", password: "backup-password"},
-		{name: "Encrypted", format: "cvexport", password: "backup-password"},
+		{name: "Encrypted", password: "backup-password"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data, extension, exportedMaxID, err := backup.exportBackupData(test.format, test.password, ExportScope{Mode: "full"})
+			path, _, exportedMaxID, err := snapshot.writeBackupFileStream(t.TempDir(), time.Now(), test.password, ExportScope{Mode: "full"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			// 所有格式的备份文件都是 .cvexport 加密容器
-			if extension != "cvexport" {
-				t.Fatalf("backup extension = %q, want %q", extension, "cvexport")
+			if filepath.Ext(path) != ".cvexport" || exportedMaxID == 0 {
+				t.Fatalf("备份路径 %q，最后导出 ID %d", path, exportedMaxID)
 			}
-			_ = exportedMaxID
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !IsCVExport(data) {
 				t.Fatal("backup is not a cvexport file")
 			}
@@ -95,28 +103,15 @@ func TestBackupDataCanBeImported(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// json/xlsx 格式的明文载荷会先打进 zip 再加密，导入前需解包
-			if test.format != "cvexport" {
-				entry := "clipvault-export.json"
-				if test.format == "xlsx" {
-					entry = "clipvault-export.xlsx"
-				}
-				data = unzipSingleEntry(t, data, entry)
-			}
 
 			target, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer target.Close()
-			if test.format == "xlsx" {
-				if err := target.ImportXLSX(ctx, data); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				if err := target.ImportFullJSON(ctx, data); err != nil {
-					t.Fatal(err)
-				}
+
+			if err := target.ImportFullJSON(ctx, data); err != nil {
+				t.Fatal(err)
 			}
 
 			items, total, err := target.Search(ctx, SearchOptions{Limit: 10, IncludeSensitive: true})
@@ -137,10 +132,10 @@ func TestBackupDataCanBeImported(t *testing.T) {
 	}
 }
 
-func TestBackupDataRejectsUnsupportedFormat(t *testing.T) {
-	_, _, _, err := (&BackupService{}).exportBackupData("csv", "", ExportScope{})
+func TestBackupDataRejectsMissingPassword(t *testing.T) {
+	_, err := (&exportSnapshot{}).exportBackupTo(io.Discard, "", ExportScope{})
 	if err == nil {
-		t.Fatal("unsupported backup format should fail")
+		t.Fatal("没有密码必须拒绝备份")
 	}
 }
 
@@ -380,15 +375,16 @@ func TestWriteBackupFileStreamUsesUniqueNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	bs := &BackupService{store: store}
+	snapshot := backupSnapshotForTest(t, store)
+	defer snapshot.tx.Rollback()
 	dir := t.TempDir()
 	now := time.Unix(0, 0)
 	scope := ExportScope{Mode: "full"}
-	first, _, _, err := bs.writeBackupFileStream(dir, now, "json", "backup-password", scope)
+	first, _, _, err := snapshot.writeBackupFileStream(dir, now, "backup-password", scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, _, err := bs.writeBackupFileStream(dir, now, "json", "backup-password", scope)
+	second, _, _, err := snapshot.writeBackupFileStream(dir, now, "backup-password", scope)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +411,6 @@ func completeScheduledBackupConfig() Config {
 		Enabled:  true,
 		Interval: 1,
 		Dir:      `D:\backups`,
-		Format:   "json",
 		Password: "scheduled-backup-password",
 	}
 	cfg.Backup.EmailBackup = EmailBackupConfig{
@@ -427,7 +422,6 @@ func completeScheduledBackupConfig() Config {
 		SMTPPass:    "smtp-password",
 		From:        "from@example.com",
 		To:          "to@example.com",
-		Format:      "json",
 		Password:    "scheduled-backup-password",
 		Subject:     "ClipVault 备份 - {time}",
 		Body:        "已生成 {format} 备份文件：{filename}",
@@ -574,22 +568,20 @@ func TestExportEmailPartsEmptyStoreProducesOneImportablePart(t *testing.T) {
 	if err := store.SaveConfig(DefaultConfig()); err != nil {
 		t.Fatal(err)
 	}
-	backup := &BackupService{store: store}
+	snapshot := backupSnapshotForTest(t, store)
+	defer snapshot.tx.Rollback()
 
 	for _, test := range []struct {
 		name     string
-		format   string
 		password string
 	}{
-		{name: "JSONZipEncrypted", format: "json", password: "empty-part-password"},
-		{name: "Encrypted", format: "cvexport", password: "empty-part-password"},
+		{name: "Encrypted", password: "empty-part-password"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := DefaultConfig().Backup.EmailBackup
-			cfg.Format = test.format
 			cfg.Password = test.password
 			cfg.MaxPartSize = 64 << 20
-			parts, ext, exportedMaxID, err := backup.exportEmailPartFilesSized(cfg, ExportScope{Mode: "full"})
+			parts, ext, exportedMaxID, err := snapshot.exportEmailPartFilesSized(cfg, ExportScope{Mode: "full"}, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -607,14 +599,11 @@ func TestExportEmailPartsEmptyStoreProducesOneImportablePart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// 邮件备份永远是加密容器：解密后 cvexport 直接是 JSON；
-			// json/xlsx 格式的明文文件在 zip 内。
+			// 邮件备份解密后直接是 JSON。
+			// 解密后直接得到 JSON。
 			raw, err = DecryptExport(raw, test.password)
 			if err != nil {
 				t.Fatalf("decrypt empty part: %v", err)
-			}
-			if test.format == "json" {
-				raw = unzipSingleEntry(t, raw, "clipvault-export.json")
 			}
 			var data ExportData
 			if err := json.Unmarshal(raw, &data); err != nil {
@@ -645,10 +634,9 @@ func TestExportEmailPartsEmptyStoreProducesOneImportablePart(t *testing.T) {
 	}
 }
 
-// TestEmailBackupZipPayloadRoundtrip 验证邮件备份的强制加密语义：
-// 任何格式都产出 .cvexport 容器；json/xlsx 的明文文件在容器内的 zip 中；
-// 解密解包后可完整导入。
-func TestEmailBackupZipPayloadRoundtrip(t *testing.T) {
+// TestEmailBackupEncryptedPayloadRoundtrip 验证邮件备份的强制加密语义：
+// 解密后直接得到 JSON，并可完整导入。
+func TestEmailBackupEncryptedPayloadRoundtrip(t *testing.T) {
 	ctx := context.Background()
 	src, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
@@ -658,19 +646,20 @@ func TestEmailBackupZipPayloadRoundtrip(t *testing.T) {
 	if err := src.Save(ctx, ClipboardItem{RecordType: "content", Kind: "text", Format: "CF_UNICODETEXT", Text: "zip-payload-record"}); err != nil {
 		t.Fatal(err)
 	}
-	backup := &BackupService{store: src}
+	snapshot := backupSnapshotForTest(t, src)
+	defer snapshot.tx.Rollback()
 
-	// 未设置密码时任何格式都拒绝导出
-	for _, format := range []string{"json", "xlsx", "cvexport"} {
-		if _, err := backup.exportEmailBackupTo(io.Discard, format, "", ExportScope{Mode: "full"}); err == nil {
+	// 未设置密码时拒绝导出
+	for _, format := range []string{"cvexport"} {
+		if _, err := snapshot.exportBackupTo(io.Discard, "", ExportScope{Mode: "full"}); err == nil {
 			t.Fatalf("email backup without password was accepted for %s", format)
 		}
 	}
 
-	for _, format := range []string{"json", "xlsx", "cvexport"} {
+	for _, format := range []string{"cvexport"} {
 		t.Run(format, func(t *testing.T) {
 			var buf bytes.Buffer
-			maxID, err := backup.exportEmailBackupTo(&buf, format, "zip-roundtrip-pw", ExportScope{Mode: "full"})
+			maxID, err := snapshot.exportBackupTo(&buf, "zip-roundtrip-pw", ExportScope{Mode: "full"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -684,21 +673,10 @@ func TestEmailBackupZipPayloadRoundtrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decrypt: %v", err)
 			}
-			if format == "cvexport" {
-				if bytes.HasPrefix(plain, []byte("PK")) {
-					t.Fatal("cvexport payload should be plain JSON, not zip")
-				}
-			} else {
-				entry := "clipvault-export.json"
-				if format == "xlsx" {
-					entry = "clipvault-export.xlsx"
-				}
-				payload := unzipSingleEntry(t, plain, entry)
-				if len(payload) == 0 {
-					t.Fatal("empty zipped payload")
-				}
+			if bytes.HasPrefix(plain, []byte("PK")) {
+				t.Fatal("cvexport payload should be plain JSON, not zip")
 			}
-			// 通过导入端点同款路径还原（自动识别 zip 载荷）
+			// 通过导入端点同款路径还原
 			tmp, err := os.CreateTemp(t.TempDir(), "payload-*")
 			if err != nil {
 				t.Fatal(err)
@@ -725,30 +703,4 @@ func TestEmailBackupZipPayloadRoundtrip(t *testing.T) {
 			}
 		})
 	}
-}
-
-// unzipSingleEntry 从内存 zip 中读取指定条目（邮件备份的明文载荷打包格式）。
-func unzipSingleEntry(t *testing.T, data []byte, name string) []byte {
-	t.Helper()
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatalf("open payload zip: %v", err)
-	}
-	for _, f := range zr.File {
-		if f.Name != name {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			t.Fatalf("open zip entry %s: %v", name, err)
-		}
-		defer rc.Close()
-		content, err := io.ReadAll(rc)
-		if err != nil {
-			t.Fatalf("read zip entry %s: %v", name, err)
-		}
-		return content
-	}
-	t.Fatalf("zip entry %s not found", name)
-	return nil
 }

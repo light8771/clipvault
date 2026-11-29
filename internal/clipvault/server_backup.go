@@ -15,7 +15,7 @@ func (s *SearchServer) handleBackupStatus(w http.ResponseWriter, r *http.Request
 			"enabled":     cfg.Backup.DirBackup.Enabled,
 			"interval":    cfg.Backup.DirBackup.Interval,
 			"dir":         cfg.Backup.DirBackup.Dir,
-			"format":      cfg.Backup.DirBackup.Format,
+			"format":      "cvexport",
 			"hasPassword": cfg.Backup.DirBackup.Password != "",
 		},
 		"emailBackup": map[string]any{
@@ -26,7 +26,7 @@ func (s *SearchServer) handleBackupStatus(w http.ResponseWriter, r *http.Request
 			"smtpUser":    cfg.Backup.EmailBackup.SMTPUser,
 			"from":        cfg.Backup.EmailBackup.From,
 			"to":          cfg.Backup.EmailBackup.To,
-			"format":      cfg.Backup.EmailBackup.Format,
+			"format":      "cvexport",
 			"hasSmtpPass": cfg.Backup.EmailBackup.SMTPPass != "",
 			"hasPassword": cfg.Backup.EmailBackup.Password != "",
 		},
@@ -88,16 +88,14 @@ func (s *SearchServer) handleBackupHistory(w http.ResponseWriter, r *http.Reques
 // 因此任何格式都必须设置加密密码，与邮件备份规则一致。
 func validateDirBackupEnabled(db DirBackupConfig) string {
 	var missing []string
+	if db.Password == "" {
+		missing = append(missing, "backup.missing_encryption_pwd")
+	}
 	if db.Interval < 1 || db.Interval > maxBackupIntervalHours {
 		missing = append(missing, "backup.missing_interval")
 	}
 	if strings.TrimSpace(db.Dir) == "" {
 		missing = append(missing, "backup.missing_target_dir")
-	}
-	if !isBackupFormat(db.Format) {
-		missing = append(missing, "backup.missing_format")
-	} else if db.Password == "" {
-		missing = append(missing, "backup.missing_encryption_pwd")
 	}
 	if len(missing) == 0 {
 		return ""
@@ -111,15 +109,13 @@ func validateDirBackupEnabled(db DirBackupConfig) string {
 // 因此任何格式都必须设置加密密码。
 func validateEmailBackupEnabled(eb EmailBackupConfig) string {
 	var missing []string
+	if eb.Password == "" {
+		missing = append(missing, "backup.missing_encryption_pwd")
+	}
 	if eb.Interval < 1 || eb.Interval > maxBackupIntervalHours {
 		missing = append(missing, "backup.missing_interval")
 	}
 	missing = append(missing, smtpDeliveryErrors(eb)...)
-	if !isBackupFormat(eb.Format) {
-		missing = append(missing, "backup.missing_format")
-	} else if eb.Password == "" {
-		missing = append(missing, "backup.missing_encryption_pwd")
-	}
 	if eb.MaxPartSize < 1<<20 || eb.MaxPartSize > 50<<20 {
 		missing = append(missing, "backup.missing_max_part_size")
 	}

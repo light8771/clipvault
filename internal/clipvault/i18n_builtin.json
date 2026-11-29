@@ -2716,48 +2716,6 @@
     "EnUS": "Directory path where backup files are stored"
   },
   {
-    "Key": "backup.format",
-    "Module": "backup",
-    "Description": "备份格式字段",
-    "ZhCN": "备份格式",
-    "EnUS": "Backup Format"
-  },
-  {
-    "Key": "backup.format_dir_hint",
-    "Module": "backup",
-    "Description": "备份格式目录说明",
-    "ZhCN": "备份文件始终加密（.cvexport 容器）。选择 JSON/Excel 时，明文文件会先打进 zip 再整体加密，磁盘上不会出现明文数据",
-    "EnUS": "Backup files are always encrypted (.cvexport container). With JSON/Excel, plaintext files are zipped first and the zip is encrypted; no plaintext ever lands on disk"
-  },
-  {
-    "Key": "backup.format_email_hint",
-    "Module": "backup",
-    "Description": "备份格式邮件说明",
-    "ZhCN": "邮件附件始终加密（.cvexport 容器）。选择 JSON/Excel 时，明文文件会先打进 zip 再整体加密，邮件系统中不会出现明文数据",
-    "EnUS": "Attachments are always encrypted (.cvexport container). With JSON/Excel, plaintext files are zipped first and the zip is encrypted; no plaintext passes through the email system"
-  },
-  {
-    "Key": "backup.format_cvexport",
-    "Module": "backup",
-    "Description": "格式选项：加密导出",
-    "ZhCN": "加密导出（推荐）",
-    "EnUS": "Encrypted export (recommended)"
-  },
-  {
-    "Key": "backup.format_json",
-    "Module": "backup",
-    "Description": "格式选项：JSON",
-    "ZhCN": "JSON（zip 加密打包）",
-    "EnUS": "JSON (zipped & encrypted)"
-  },
-  {
-    "Key": "backup.format_xlsx",
-    "Module": "backup",
-    "Description": "格式选项：Excel",
-    "ZhCN": "Excel（zip 加密打包）",
-    "EnUS": "Excel (zipped & encrypted)"
-  },
-  {
     "Key": "backup.scope",
     "Module": "backup",
     "Description": "备份范围字段",
@@ -2817,14 +2775,14 @@
     "Key": "backup.encryption_password_dir_hint",
     "Module": "backup",
     "Description": "目录备份密码说明",
-    "ZhCN": "目录备份必填：所有格式的备份文件都使用此密码加密，留空则保留原密码",
+    "ZhCN": "目录备份必填：备份固定为 .cvexport 加密文件，使用此密码保护，留空则保留原密码",
     "EnUS": "Required for directory backup: all backup files are encrypted with this password; leave blank to keep the current one"
   },
   {
     "Key": "backup.encryption_password_email_hint",
     "Module": "backup",
     "Description": "邮件备份密码说明",
-    "ZhCN": "邮件备份必填：所有格式的附件都使用此密码加密，留空则保留原密码",
+    "ZhCN": "邮件备份必填：附件固定为 .cvexport 加密文件，使用此密码保护，留空则保留原密码",
     "EnUS": "Required for email backup: all attachments are encrypted with this password; leave blank to keep the current one"
   },
   {
@@ -3234,13 +3192,6 @@
     "EnUS": "email accent color"
   },
   {
-    "Key": "backup.missing_format",
-    "Module": "backup",
-    "Description": "校验缺失：备份格式",
-    "ZhCN": "备份格式",
-    "EnUS": "backup format"
-  },
-  {
     "Key": "backup.missing_max_part_size",
     "Module": "backup",
     "Description": "校验缺失：单封上限",
@@ -3421,13 +3372,6 @@
     "Description": "提交失败",
     "ZhCN": "SMTP 邮件提交失败",
     "EnUS": "Failed to submit the SMTP message"
-  },
-  {
-    "Key": "backup.err_unsupported_format",
-    "Module": "backup",
-    "Description": "不支持的格式（前缀）",
-    "ZhCN": "不支持的备份格式",
-    "EnUS": "Unsupported backup format"
   },
   {
     "Key": "backup.err_progress_after_file",
@@ -11347,13 +11291,6 @@
     "EnUS": "Directory backup: target directory"
   },
   {
-    "Key": "config_field.dir_backup_format",
-    "Module": "config",
-    "Description": "目录备份-内容格式",
-    "ZhCN": "目录备份-内容格式",
-    "EnUS": "Directory backup: format"
-  },
-  {
     "Key": "config_field.dir_backup_password",
     "Module": "config",
     "Description": "目录备份-加密密码",
@@ -11450,13 +11387,6 @@
     "Description": "邮件备份-收件人",
     "ZhCN": "邮件备份-收件人",
     "EnUS": "Email backup: to"
-  },
-  {
-    "Key": "config_field.email_backup_format",
-    "Module": "config",
-    "Description": "邮件备份-内容格式",
-    "ZhCN": "邮件备份-内容格式",
-    "EnUS": "Email backup: format"
   },
   {
     "Key": "config_field.email_backup_password",

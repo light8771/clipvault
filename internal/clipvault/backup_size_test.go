@@ -19,8 +19,9 @@ func TestOversizedJSONCannotBecomeSuccessfulBackup(t *testing.T) {
 		t.Fatalf("oversized manual export: maxID=%d err=%v", maxID, err)
 	}
 	backupDir := t.TempDir()
-	bs := &BackupService{store: store}
-	path, size, maxID, err := bs.writeBackupFileStream(backupDir, time.Now(), "json", "SizeBoundaryPass", scope)
+	snapshot := backupSnapshotForTest(t, store)
+	defer snapshot.tx.Rollback()
+	path, size, maxID, err := snapshot.writeBackupFileStream(backupDir, time.Now(), "SizeBoundaryPass", scope)
 	if !errors.Is(err, transfer.ErrJSONTooLarge) || path != "" || size != 0 || maxID != 0 {
 		t.Fatalf("oversized backup: path=%q size=%d maxID=%d err=%v", path, size, maxID, err)
 	}
@@ -65,12 +66,13 @@ func imageBackupSizeTestStore(t *testing.T, count int) (*Store, string) {
 func TestEmailBackupSplitsAtFormatSizeLimit(t *testing.T) {
 	const recordCount = 51
 	source, imageHash := imageBackupSizeTestStore(t, recordCount)
-	bs := &BackupService{store: source}
-	for _, format := range []string{"json", "cvexport", "xlsx"} {
+	snapshot := backupSnapshotForTest(t, source)
+	defer snapshot.tx.Rollback()
+	for _, format := range []string{"cvexport"} {
 		t.Run(format, func(t *testing.T) {
 			cfg := DefaultConfig().Backup.EmailBackup
-			cfg.Format, cfg.Password, cfg.MaxPartSize = format, "SizeBoundaryPass", 20<<20
-			parts, ext, maxID, err := bs.exportEmailPartFilesSized(cfg, ExportScope{Mode: "full"})
+			cfg.Password, cfg.MaxPartSize = "SizeBoundaryPass", 20<<20
+			parts, ext, maxID, err := snapshot.exportEmailPartFilesSized(cfg, ExportScope{Mode: "full"}, recordCount)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,12 +156,13 @@ func TestEmailBackupDoesNotSplitAroundMissingImage(t *testing.T) {
 	if err := os.Remove(imagePath); err != nil {
 		t.Fatal(err)
 	}
-	bs := &BackupService{store: source}
-	for _, format := range []string{"json", "cvexport"} {
+	snapshot := backupSnapshotForTest(t, source)
+	defer snapshot.tx.Rollback()
+	for _, format := range []string{"cvexport"} {
 		t.Run(format, func(t *testing.T) {
 			cfg := DefaultConfig().Backup.EmailBackup
-			cfg.Format, cfg.Password, cfg.MaxPartSize = format, "SizeBoundaryPass", 20<<20
-			parts, _, maxID, err := bs.exportEmailPartFilesSized(cfg, ExportScope{Mode: "full"})
+			cfg.Password, cfg.MaxPartSize = "SizeBoundaryPass", 20<<20
+			parts, _, maxID, err := snapshot.exportEmailPartFilesSized(cfg, ExportScope{Mode: "full"}, 2)
 			defer cleanupEmailPartFiles(parts)
 			if !errors.Is(err, os.ErrNotExist) || len(parts) != 0 || maxID != 0 {
 				t.Fatalf("missing image: parts=%d maxID=%d err=%v", len(parts), maxID, err)

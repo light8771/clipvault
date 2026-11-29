@@ -110,16 +110,60 @@ func validateExportScope(scope ExportScope) error {
 // caller can advance a backup watermark from the exact snapshot that was
 // exported — querying the max id afterwards would race with concurrent writes.
 func (s *Store) StreamExport(ctx context.Context, scope ExportScope, w io.Writer) (int64, error) {
+	var lastID int64
+	err := s.withExportSnapshot(ctx, s.db, func(snapshot *exportSnapshot) error {
+		var err error
+		lastID, err = snapshot.writeJSON(scope, w)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return lastID, nil
+}
+
+type exportSnapshot struct {
+	store *Store
+	tx    *sql.Tx
+	ctx   context.Context
+}
+
+func (s *Store) beginExportSnapshot(ctx context.Context, db *sql.DB) (*exportSnapshot, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin export tx: %w", err)
+	}
+	return &exportSnapshot{store: s, tx: tx, ctx: ctx}, nil
+}
+
+func (s *Store) withExportSnapshot(ctx context.Context, db *sql.DB, export func(*exportSnapshot) error) error {
+	snapshot, err := s.beginExportSnapshot(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer snapshot.tx.Rollback()
+	if err := export(snapshot); err != nil {
+		return err
+	}
+	if err := snapshot.tx.Commit(); err != nil {
+		return fmt.Errorf("commit export tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) withBackupSnapshot(export func(*exportSnapshot) error) error {
+	// 快照可能继续引用已从前台库删除的图片，直到最后一个分片写完。
+	s.imageSnapshotMu.RLock()
+	defer s.imageSnapshotMu.RUnlock()
+	return s.withExportSnapshot(context.Background(), s.backupDB, export)
+}
+
+func (snapshot *exportSnapshot) writeJSON(scope ExportScope, w io.Writer) (int64, error) {
+	ctx, tx := snapshot.ctx, snapshot.tx
 	w = transfer.NewJSONWriter(w)
 	if err := validateExportScope(scope); err != nil {
 		return 0, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("begin export tx: %w", err)
-	}
-	defer tx.Rollback()
-
 	header := struct {
 		ExportVersion int    `json:"exportVersion"`
 		App           string `json:"app"`
@@ -178,7 +222,7 @@ func (s *Store) StreamExport(ctx context.Context, scope ExportScope, w io.Writer
 			return 0, fmt.Errorf("write item: %w", err)
 		}
 		if item.Format == domain.FormatImageFile {
-			asset, err := s.loadExportAsset(item)
+			asset, err := snapshot.store.loadExportAsset(item)
 			if err != nil {
 				rows.Close()
 				return 0, err
@@ -289,9 +333,6 @@ func (s *Store) StreamExport(ctx context.Context, scope ExportScope, w io.Writer
 		return 0, fmt.Errorf("write footer: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit export tx: %w", err)
-	}
 	return lastID, nil
 }
 
@@ -375,13 +416,17 @@ func exportScopeWhere(scope ExportScope) (string, []any, error) {
 // CountInScope returns the number of items matching the scope. Used by
 // chunked exports to size parts by actual row count (id holes are irrelevant).
 func (s *Store) CountInScope(ctx context.Context, scope ExportScope) (int, error) {
+	return countInScope(ctx, s.db, scope)
+}
+
+func countInScope(ctx context.Context, db storeQueryer, scope ExportScope) (int, error) {
 	where, args, err := exportScopeWhere(scope)
 	if err != nil {
 		return 0, err
 	}
 	q := `SELECT COUNT(*) FROM clipboard_items` + where
 	var n int
-	err = s.db.QueryRowContext(ctx, q, args...).Scan(&n)
+	err = db.QueryRowContext(ctx, q, args...).Scan(&n)
 	return n, err
 }
 
@@ -389,6 +434,10 @@ func (s *Store) CountInScope(ctx context.Context, scope ExportScope) (int, error
 // that will be exported. Range exports therefore cannot choose boundaries
 // from unrelated rows outside their date interval.
 func (s *Store) NthIDInScopeAfter(ctx context.Context, scope ExportScope, after int64, n int) (int64, error) {
+	return nthIDInScopeAfter(ctx, s.db, scope, after, n)
+}
+
+func nthIDInScopeAfter(ctx context.Context, db storeQueryer, scope ExportScope, after int64, n int) (int64, error) {
 	scope.MaxID = 0
 	where, args, err := exportScopeWhere(scope)
 	if err != nil {
@@ -402,7 +451,7 @@ func (s *Store) NthIDInScopeAfter(ctx context.Context, scope ExportScope, after 
 	args = append(args, after, n)
 	q := `SELECT id FROM clipboard_items` + where + ` ORDER BY id ASC LIMIT 1 OFFSET ?`
 	var id int64
-	if err := s.db.QueryRowContext(ctx, q, args...).Scan(&id); err != nil {
+	if err := db.QueryRowContext(ctx, q, args...).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, nil

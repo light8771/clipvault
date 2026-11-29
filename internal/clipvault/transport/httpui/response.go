@@ -2,6 +2,7 @@ package httpui
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -95,6 +96,9 @@ func Envelope(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wrapped := &envelopeWriter{ResponseWriter: w}
 		next(wrapped, r)
+		if wrapped.status == 0 && r.Context().Err() == context.Canceled {
+			return // 客户端已断开，处理函数没有写入响应。
+		}
 		wrapped.finalize()
 	})
 }

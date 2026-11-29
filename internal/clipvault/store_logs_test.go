@@ -2,7 +2,10 @@ package clipvault
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
+	"time"
 )
 
 func TestConfigChangeLogRoundTrip(t *testing.T) {
@@ -112,6 +115,54 @@ func TestSearchHistoryDedupeAndClear(t *testing.T) {
 	}
 	if _, total, _ := store.ListSearchHistory(ctx, 20, 0); total != 0 {
 		t.Fatalf("clear failed, total=%d", total)
+	}
+}
+
+func TestSearchHistoryCancellationLeavesStoreUsable(t *testing.T) {
+	store, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	if _, err := store.db.Exec(`INSERT INTO search_history (searched_at, query, filters, result_count)
+		SELECT i, 'fixture-' || i, '{}', i FROM range(?) AS t(i)`, maxSearchHistoryRows); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`CHECKPOINT`); err != nil {
+		t.Fatal(err)
+	}
+
+	conn, err := store.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitCtx, cancelWait := context.WithTimeout(ctx, 20*time.Millisecond)
+	err = store.LogSearchQuery(waitCtx, "queued", nil, 0)
+	cancelWait()
+	if closeErr := conn.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("等待连接超时的写入返回 %v", err)
+	}
+
+	query := fmt.Sprintf("fixture-%d", maxSearchHistoryRows-1)
+	// 覆盖从等待连接到正在写事务的短截止时间，随后使用同一数据库继续写入。
+	for i := 0; i < 180; i++ {
+		writeCtx, cancel := context.WithTimeout(ctx, time.Duration(40+20*(i%24))*time.Microsecond)
+		err := store.LogSearchQuery(writeCtx, query, nil, 1)
+		cancel()
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("第 %d 轮写入返回 %v", i+1, err)
+		}
+		if err := store.LogSearchQuery(ctx, query, nil, 42); err != nil {
+			t.Fatalf("第 %d 轮后续写入失败 %v", i+1, err)
+		}
+	}
+	entries, total, err := store.ListSearchHistory(ctx, 1, 0)
+	if err != nil || total != maxSearchHistoryRows || len(entries) != 1 || entries[0].Query != query || entries[0].ResultCount != 42 {
+		t.Fatalf("搜索历史恢复结果错误，记录数 %d，最新记录 %+v，错误 %v", total, entries, err)
 	}
 }
 

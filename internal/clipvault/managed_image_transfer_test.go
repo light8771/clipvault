@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -186,6 +187,77 @@ func TestManagedImageFileIsKeptUntilItsLastHistoryReferenceIsDeleted(t *testing.
 	}
 	if _, err := os.Stat(full); !os.IsNotExist(err) {
 		t.Fatalf("managed image still exists after its final reference was deleted: %v", err)
+	}
+}
+
+func TestBackupSnapshotKeepsManagedImageDuringRemoval(t *testing.T) {
+	for _, operation := range []string{"delete", "cleanup"} {
+		t.Run(operation, func(t *testing.T) {
+			dataDir := t.TempDir()
+			store, err := OpenStore(StoreOptions{DataDir: dataDir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			item, payload, full := saveManagedImageForTransferTest(t, store, dataDir)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			removeCtx, cancelRemove := context.WithCancel(ctx)
+			defer cancelRemove()
+			removeDone := make(chan error, 1)
+			var backup bytes.Buffer
+			scope := ExportScope{Mode: "full"}
+			backupService := &BackupService{store: store}
+			_, err = backupService.withBackupRows(scope, func(snapshot *exportSnapshot, _ int) error {
+				go func() {
+					if operation == "delete" {
+						removeDone <- store.Delete(removeCtx, item.ID)
+					} else {
+						_, err := store.Cleanup(removeCtx, CleanupOptions{Mode: "all"})
+						removeDone <- err
+					}
+				}()
+				// 等删除请求确实到达文件清理阶段，再检查前台连接和快照。
+				for store.imageSnapshotMu.TryRLock() {
+					store.imageSnapshotMu.RUnlock()
+					select {
+					case err := <-removeDone:
+						return errors.Join(errors.New("删除请求提前结束"), err)
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(time.Millisecond):
+					}
+				}
+				cancelRemove()
+				var count int
+				if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM clipboard_items").Scan(&count); err != nil {
+					return err
+				}
+				if count != 0 {
+					return errors.New("前台查询仍能看到已删除的图片")
+				}
+				_, err := snapshot.writeJSON(scope, &backup)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-removeDone:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if _, err := os.Stat(full); !os.IsNotExist(err) {
+				t.Fatalf("备份结束后原图片未清理 %v", err)
+			}
+			if err := store.ImportFullJSON(ctx, backup.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			assertImportedManagedImage(t, store, dataDir, payload)
+		})
 	}
 }
 

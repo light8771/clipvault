@@ -1,6 +1,7 @@
 package httpui
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,32 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestEnvelopeEmptyResponseAfterDisconnect(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		disconnect bool
+		wantStatus int
+	}{
+		{"客户端断开", true, 0},
+		{"请求仍有效", false, http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/items", nil)
+			var result httptest.ResponseRecorder
+			Envelope(func(http.ResponseWriter, *http.Request) {
+				if tc.disconnect {
+					cancel()
+				}
+			}).ServeHTTP(&result, r)
+			if result.Code != tc.wantStatus {
+				t.Fatalf("写出的 HTTP 状态为 %d，期望 %d", result.Code, tc.wantStatus)
+			}
+		})
+	}
+}
 
 func TestEnvelopeContracts(t *testing.T) {
 	for _, test := range []struct {

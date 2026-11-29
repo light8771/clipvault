@@ -26,12 +26,6 @@ func normalizeConfig(cfg *Config) {
 	if cfg.Autostart.AppName == "" {
 		cfg.Autostart.AppName = def.Autostart.AppName
 	}
-	if cfg.Backup.DirBackup.Format == "" {
-		cfg.Backup.DirBackup.Format = def.Backup.DirBackup.Format
-	}
-	if cfg.Backup.EmailBackup.Format == "" {
-		cfg.Backup.EmailBackup.Format = def.Backup.EmailBackup.Format
-	}
 	if cfg.Image.MaxBytes <= 0 {
 		cfg.Image.MaxBytes = def.Image.MaxBytes
 	}
@@ -67,15 +61,6 @@ func configuredLocation(name string) (*time.Location, error) {
 		return nil, fmt.Errorf("invalid IANA time zone %q: %w", name, err)
 	}
 	return loc, nil
-}
-
-func isBackupFormat(format string) bool {
-	switch format {
-	case "cvexport", "xlsx", "json":
-		return true
-	default:
-		return false
-	}
 }
 
 func isEmailTemplateStyle(style string) bool {

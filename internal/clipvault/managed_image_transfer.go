@@ -364,6 +364,15 @@ func rewriteImportedImageItem(item StoredItem, storedPaths map[int64]string) (St
 }
 
 func (s *Store) removeManagedImagesIfUnreferenced(ctx context.Context, storedPaths []string) error {
+	if len(storedPaths) == 0 {
+		return nil
+	}
+	// 删除事务已经提交。先等在途备份读完图片，再借用前台连接核对最新引用。
+	s.imageSnapshotMu.Lock()
+	defer s.imageSnapshotMu.Unlock()
+	// 即使客户端在等待备份期间断开，已提交的删除仍需回收孤立文件。
+	ctx = context.WithoutCancel(ctx)
+
 	seen := make(map[string]struct{}, len(storedPaths))
 	var cleanupErrors []error
 	for _, storedPath := range storedPaths {

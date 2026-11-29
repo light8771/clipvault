@@ -3,6 +3,8 @@ package clipvault
 import (
 	"clipboard_ext/internal/clipvault/domain"
 	"clipboard_ext/internal/licensing"
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -79,6 +81,9 @@ func (s *SearchServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	items, total, err := s.store.Search(r.Context(), opts)
+	if r.Context().Err() == context.Canceled {
+		return
+	}
 	if err != nil {
 		s.writeError(w, err)
 		return
@@ -117,7 +122,7 @@ func (s *SearchServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 	resp["total"] = total
 	if query != "" && s.store != nil {
 		if err := s.store.LogSearchQuery(r.Context(), query,
-			searchHistoryFilters(kind, recordType, starredOnly, groupID, dateFrom, dateTo, sourceExeNames), int64(total)); err != nil {
+			searchHistoryFilters(kind, recordType, starredOnly, groupID, dateFrom, dateTo, sourceExeNames), int64(total)); err != nil && !errors.Is(err, r.Context().Err()) {
 			s.logger.Warn("search_history_log_failed", map[string]any{"error": err.Error()})
 		}
 	}
@@ -321,6 +326,9 @@ func (s *SearchServer) handleSensitiveSearch(w http.ResponseWriter, r *http.Requ
 		opts.RestrictToLatestN = FreeTierVisibleLimit
 	}
 	items, total, err := s.store.Search(r.Context(), opts)
+	if r.Context().Err() == context.Canceled {
+		return
+	}
 	if err != nil {
 		s.writeError(w, err)
 		return

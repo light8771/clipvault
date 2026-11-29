@@ -13,17 +13,6 @@ import (
 	"time"
 )
 
-// exportEmailBackupTo 把一份备份分片写入 dst，永远使用 .cvexport 加密容器：
-//   - format=cvexport：JSON 导出直接作为加密载荷（与目录备份的 cvexport 一致）；
-//   - format=json/xlsx：明文导出先打进 zip（clipvault-export.json/.xlsx），
-//     zip 字节再作为加密载荷——邮件附件绝不出现明文数据。
-//
-// 与目录备份共用 exportBackupTo 实现，加密密码规则一致。
-// 返回最后一条记录的 id（无数据时为 0），供写水印使用。
-func (bs *BackupService) exportEmailBackupTo(dst io.Writer, format, password string, scope ExportScope) (int64, error) {
-	return bs.exportBackupTo(dst, format, password, scope)
-}
-
 func (bs *BackupService) doEmailBackup(cfg Config, trigger string, forceFull bool) error {
 	if bs.isStopped() {
 		return errBackupStopped
@@ -40,7 +29,7 @@ func (bs *BackupService) doEmailBackup(cfg Config, trigger string, forceFull boo
 	fail := func(now time.Time, scope ExportScope, autoFallback bool, partsSent, totalParts, items int, runErr error) error {
 		wm, _ := bs.store.GetBackupWatermark(context.Background(), "email")
 		bs.setEmailStatus(makeBackupStatus(now, false, scope, autoFallback, wm, runErr.Error(), "", trigger))
-		bs.recordBackupHistory("email", trigger, scope.Mode, false, runErr, eb.To, eb.Format, partsSent, items)
+		bs.recordBackupHistory("email", trigger, scope.Mode, false, runErr, eb.To, "cvexport", partsSent, items)
 		return runErr
 	}
 	normalizedScope, err := normalizeExportRange(eb.Scope, cfg.Search.TimeZone)
@@ -55,24 +44,27 @@ func (bs *BackupService) doEmailBackup(cfg Config, trigger string, forceFull boo
 	now := time.Now()
 	// 无数据可备份时跳过：增量没有新记录、或全量时库为空，
 	// 不发送空备份邮件，水位线保持不动。
-	total, err := bs.store.CountInScope(context.Background(), scope)
+	var parts []emailBackupPartFile
+	var ext string
+	var exportedMaxID int64
+	total, err := bs.withBackupRows(scope, func(snapshot *exportSnapshot, count int) error {
+		var err error
+		parts, ext, exportedMaxID, err = snapshot.exportEmailPartFilesSized(eb, scope, count)
+		return err
+	})
+	defer cleanupEmailPartFiles(parts)
 	if err != nil {
-		return fail(now, scope, autoFallback, 0, 0, 0, fmt.Errorf("%s: %w", templateT("backup.err_stats", nil), err))
+		return fail(now, scope, autoFallback, 0, 0, total, err)
 	}
 	if total == 0 {
 		wm, _ := bs.store.GetBackupWatermark(context.Background(), "email")
 		status := makeBackupStatus(now, true, scope, autoFallback, wm, "", "", trigger)
 		status.Skipped = true
 		bs.setEmailStatus(status)
-		bs.recordBackupHistory("email", trigger, "skipped", true, nil, eb.To, eb.Format, 0, 0)
+		bs.recordBackupHistory("email", trigger, "skipped", true, nil, eb.To, "cvexport", 0, 0)
 		bs.logger.Info("email_backup_skipped_empty", map[string]any{"mode": scope.Mode, "trigger": trigger})
 		return nil
 	}
-	parts, ext, exportedMaxID, err := bs.exportEmailPartFilesSized(eb, scope)
-	if err != nil {
-		return fail(now, scope, autoFallback, 0, 0, total, err)
-	}
-	defer cleanupEmailPartFiles(parts)
 	totalParts := len(parts)
 
 	for i, part := range parts {

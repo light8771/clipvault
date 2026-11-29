@@ -48,6 +48,46 @@ func newMaskTestServer(t *testing.T, store *Store) (*SearchServer, *AuthManager,
 	return server, auth, session
 }
 
+func TestSearchResponseOnDisconnectAndDatabaseError(t *testing.T) {
+	store, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	server, auth, session := newMaskTestServer(t, store)
+	auth.GrantSecondaryAuth(session, 1)
+	routes := map[string]http.HandlerFunc{
+		"/api/v1/items":           server.requireAuth(server.handleSearch),
+		"/api/v1/items/sensitive": server.requireSecondary(server.handleSensitiveSearch),
+	}
+	for _, disconnect := range []bool{true, false} {
+		if !disconnect {
+			if err := store.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for path, handler := range routes {
+			ctx, cancel := context.WithCancel(t.Context())
+			if disconnect {
+				cancel()
+			}
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, path+"?q=fixture", nil)
+			r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+			result := httptest.NewRecorder()
+			result.Code = 0 // 记录是否实际写出响应头。
+			ensureAPIErrorContract(server.envelopeJSON(handler)).ServeHTTP(result, r)
+			cancel()
+			if disconnect {
+				if result.Code != 0 || result.Body.Len() != 0 {
+					t.Fatalf("%s 断开后仍写出响应 %d %s", path, result.Code, result.Body.String())
+				}
+			} else if result.Code != http.StatusInternalServerError || !strings.Contains(result.Body.String(), `"code":"internal_error"`) {
+				t.Fatalf("%s 数据库关闭后返回 %d %s", path, result.Code, result.Body.String())
+			}
+		}
+	}
+}
+
 // TestSearchMasksSensitiveMetadata 验证未过二次认证时，敏感条目除渲染
 // 占位卡片所必需的字段（ID/时间/类型/收藏/敏感标志）外，全部元数据
 // 被清除——来源应用、路径、窗口标题、字数、哈希、重复标记都是旁信道。

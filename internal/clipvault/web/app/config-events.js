@@ -195,24 +195,6 @@ export function registerConfigEvents() {
         app.scheduleConfigSave(300);
       });
     }
-    // 目录备份仅支持加密导出：cvexport 直接加密；json/xlsx 打进 zip 后加密。
-    // 密码行恒显示，任何格式都需要加密密码。
-    const dirFmt = document.getElementById('cfg-dirBackupFormat');
-    if (dirFmt) {
-      dirFmt.addEventListener('change', () => {
-        const row = document.getElementById('cfg-dirBackupPwdRow');
-        if (row) row.style.display = 'flex';
-      });
-    }
-    // 邮件备份仅支持加密导出：cvexport 直接加密；json/xlsx 打进 zip 后加密。
-    // 密码行恒显示，任何格式都需要加密密码。
-    const emailFmt = document.getElementById('cfg-emailBackupFormat');
-    if (emailFmt) {
-      emailFmt.addEventListener('change', () => {
-        const row = document.getElementById('cfg-emailBackupPwdRow');
-        if (row) row.style.display = 'flex';
-      });
-    }
     document.getElementById('storageOpenDirBtn')?.addEventListener('click', app.openDataDirectory);
     document.getElementById('storageRelocateBtn')?.addEventListener('click', app.openMigrateDialog);
     document.getElementById('storageOpenLogDirBtn')?.addEventListener('click', app.openLogDirectory);
@@ -276,7 +258,7 @@ export function registerConfigEvents() {
     const hasExistingPwd = app.currentCfg?.backup?.dirBackup?.password === '__set__';
     if (interval < 1 || interval > 720) missing.push(t('backup.missing_interval'));
     if (!dir) missing.push(t('backup.missing_target_dir'));
-    // 目录备份仅支持加密导出（json/xlsx 为 zip 加密打包），任何格式都需要加密密码。
+    // 备份固定使用加密导出，必须设置密码。
     // 有新输入用新密码；无新输入且勾选清除则为空；无新输入未勾选则依赖已存密码
     const effectivePwd = pwd || (clearChecked ? '' : hasExistingPwd ? '__set__' : '');
     if (!effectivePwd) missing.push(t('backup.missing_encryption_pwd'));
@@ -291,7 +273,6 @@ export function registerConfigEvents() {
     const pass = document.getElementById('cfg-emailBackupSMTPPass')?.value || '';
     const from = (document.getElementById('cfg-emailBackupFrom')?.value || '').trim();
     const to = (document.getElementById('cfg-emailBackupTo')?.value || '').trim();
-    const format = document.getElementById('cfg-emailBackupFormat')?.value || 'cvexport';
     const pwd = document.getElementById('cfg-emailBackupPwd')?.value || '';
     const clearChecked = document.getElementById('cfg-emailBackupPwdClear')?.checked || false;
     const subject = document.getElementById('cfg-emailBackupSubject')?.value || '';
@@ -317,7 +298,7 @@ export function registerConfigEvents() {
     if (Array.from(body).length > 5000) missing.push(t('backup.missing_body'));
     if (!['plain', 'card', 'accent'].includes(style)) missing.push(t('backup.missing_style'));
     if (!/^#[0-9A-Fa-f]{6}$/.test(accentColor)) missing.push(t('backup.missing_accent_color'));
-    // 邮件备份仅支持加密导出（json/xlsx 为 zip 加密打包），任何格式都需要加密密码
+    // 备份固定使用加密导出，必须设置密码。
     const effectivePwd = pwd || (clearChecked ? '' : hasExistingPwd ? '__set__' : '');
     if (!effectivePwd) missing.push(t('backup.missing_encryption_pwd'));
     return missing;

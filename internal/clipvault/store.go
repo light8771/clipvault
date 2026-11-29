@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"clipboard_ext/internal/clipvault/domain"
@@ -18,9 +19,11 @@ import (
 )
 
 type Store struct {
-	db      *sql.DB
-	dbKey   []byte
-	dataDir string
+	db              *sql.DB
+	backupDB        *sql.DB
+	imageSnapshotMu sync.RWMutex
+	dbKey           []byte
+	dataDir         string
 }
 
 var (
@@ -237,7 +240,7 @@ func openStoreDirectory(dataDir, databaseDir string, initializeSchema func(*Stor
 
 	keyHex := hex.EncodeToString(dbKey)
 
-	db, err := duckdbstorage.OpenEncrypted(dbPath, keyHex)
+	db, backupDB, err := duckdbstorage.OpenEncryptedWithBackup(dbPath, keyHex)
 	if err != nil {
 		if errors.Is(err, duckdbstorage.ErrEncryptionKeyMismatch) {
 			return nil, fmt.Errorf("%w: %w", errDatabaseRecoveryRequired, err)
@@ -245,20 +248,20 @@ func openStoreDirectory(dataDir, databaseDir string, initializeSchema func(*Stor
 		return nil, err
 	}
 
-	store := &Store{db: db, dbKey: dbKey, dataDir: filepath.Clean(dataDir)}
+	store := &Store{db: db, backupDB: backupDB, dbKey: dbKey, dataDir: filepath.Clean(dataDir)}
 	if newStore {
 		err = initializeSchema(store)
 	} else {
 		err = store.validateSchema()
 	}
 	if err != nil {
-		_ = db.Close()
+		_ = store.Close()
 		return nil, err
 	}
 	// 官方词条集按 i18n.seed_version 标记幂等同步：新库首次写入，
 	// 已同步的库只花一次 settings 读，词条集版本前进后增量更新。
 	if err := store.ensureI18nSeed(); err != nil {
-		_ = db.Close()
+		_ = store.Close()
 		return nil, fmt.Errorf("ensure i18n seed: %w", err)
 	}
 	return store, nil
@@ -296,7 +299,7 @@ func pathExists(path string) (bool, error) {
 func (s *Store) DBKey() []byte { return slices.Clone(s.dbKey) }
 
 func (s *Store) Close() error {
-	return s.db.Close()
+	return errors.Join(s.backupDB.Close(), s.db.Close())
 }
 
 func (s *Store) initializeSchema() error {

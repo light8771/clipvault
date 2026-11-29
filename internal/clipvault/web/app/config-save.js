@@ -122,7 +122,6 @@ export function registerConfigSave() {
           runOnStartup: document.getElementById('cfg-dirBackupRunOnStartup')?.checked || false,
           interval: parseInt(document.getElementById('cfg-dirBackupInterval')?.value) || 24,
           dir: document.getElementById('cfg-dirBackupDir')?.value.trim() || '',
-          format: document.getElementById('cfg-dirBackupFormat')?.value || 'cvexport',
           password: app.backupPwdValue('cfg-dirBackupPwd', 'cfg-dirBackupPwdClear'),
           scope: {
             mode: document.getElementById('cfg-dirBackupScope')?.value || 'full',
@@ -142,7 +141,6 @@ export function registerConfigSave() {
           smtpPass: app.smtpPasswordValue(),
           from: document.getElementById('cfg-emailBackupFrom')?.value.trim() || '',
           to: document.getElementById('cfg-emailBackupTo')?.value.trim() || '',
-          format: document.getElementById('cfg-emailBackupFormat')?.value || 'cvexport',
           password: app.backupPwdValue('cfg-emailBackupPwd', 'cfg-emailBackupPwdClear'),
           subject: document.getElementById('cfg-emailBackupSubject')?.value || '',
           body: document.getElementById('cfg-emailBackupBody')?.value || '',

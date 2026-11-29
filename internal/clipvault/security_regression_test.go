@@ -1760,15 +1760,15 @@ func TestEmailPartsRespectFinalEstimatedSize(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := &BackupService{store: store}
+	snapshot := backupSnapshotForTest(t, store)
+	defer snapshot.tx.Rollback()
 	emailCfg := DefaultConfig().Backup.EmailBackup
-	emailCfg.Format = "json"
 	emailCfg.Password = "part-size-password"
 	firstID, err := store.NthIDInScopeAfter(context.Background(), ExportScope{Mode: "full"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	one, err := service.exportEmailPartFile("json", emailCfg.Password, ExportScope{Mode: "full", MaxID: firstID})
+	one, err := snapshot.exportEmailPartFile(emailCfg.Password, ExportScope{Mode: "full", MaxID: firstID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1779,7 +1779,7 @@ func TestEmailPartsRespectFinalEstimatedSize(t *testing.T) {
 	}
 	limit := int(oneSize) + 64
 	emailCfg.MaxPartSize = limit
-	parts, _, _, err := service.exportEmailPartFilesSized(emailCfg, ExportScope{Mode: "full"})
+	parts, _, _, err := snapshot.exportEmailPartFilesSized(emailCfg, ExportScope{Mode: "full"}, 3)
 	if err != nil {
 		t.Fatal(err)
 	}

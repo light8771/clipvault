@@ -63,9 +63,6 @@ func validateConfig(cfg Config) error {
 		cfg.Backup.EmailBackup.Interval < 1 || cfg.Backup.EmailBackup.Interval > maxBackupIntervalHours {
 		return fmt.Errorf("backup intervals must be between 1 and %d hours", maxBackupIntervalHours)
 	}
-	if !isBackupFormat(cfg.Backup.DirBackup.Format) || !isBackupFormat(cfg.Backup.EmailBackup.Format) {
-		return fmt.Errorf("unsupported backup format")
-	}
 	if cfg.Backup.EmailBackup.MaxPartSize < 1<<20 || cfg.Backup.EmailBackup.MaxPartSize > 50<<20 {
 		return fmt.Errorf("email maxPartSize must be between 1 and 50 MiB")
 	}

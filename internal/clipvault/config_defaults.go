@@ -106,14 +106,12 @@ func DefaultConfig() Config {
 		Backup: BackupConfig{
 			DirBackup: DirBackupConfig{
 				Interval:         24,
-				Format:           "cvexport",
 				Scope:            ExportScope{Mode: "full"},
 				FullFallbackDays: 7,
 			},
 			EmailBackup: EmailBackupConfig{
 				Interval:         24,
 				SMTPPort:         587,
-				Format:           "cvexport",
 				Subject:          "ClipVault 备份 - {time}",
 				Body:             "已生成 {format} 备份文件：{filename}",
 				Style:            "card",

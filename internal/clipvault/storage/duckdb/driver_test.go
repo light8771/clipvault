@@ -125,3 +125,55 @@ func TestOpenEncryptedSurvivesCancelledTransaction(t *testing.T) {
 		t.Fatalf("after cancellation: catalog=%q total=%d", catalog, total)
 	}
 }
+
+func TestBackupPoolSharesCatalogAndKeepsIndependentSnapshot(t *testing.T) {
+	db, backupDB, err := OpenEncryptedWithBackup(filepath.Join(t.TempDir(), "vault.duckdb"), strings.Repeat("78", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	defer backupDB.Close()
+	if db.Stats().MaxOpenConnections != 1 || backupDB.Stats().MaxOpenConnections != 1 {
+		t.Fatal("each pool must have exactly one connection slot")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := db.ExecContext(ctx, "CREATE TABLE retained AS SELECT 42 AS value"); err != nil {
+		t.Fatal(err)
+	}
+	// Discard the backup connection when the snapshot releases it. Its
+	// replacement must also open in the encrypted catalog.
+	backupDB.SetMaxIdleConns(0)
+	tx, err := backupDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var value int
+	if err := tx.QueryRowContext(ctx, "SELECT value FROM retained").Scan(&value); err != nil || value != 42 {
+		t.Fatalf("initial snapshot: value=%d err=%v", value, err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE retained SET value = 99"); err != nil {
+		t.Fatalf("foreground update during backup: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT value FROM retained").Scan(&value); err != nil || value != 42 {
+		t.Fatalf("snapshot after foreground commit: value=%d err=%v", value, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if backupDB.Stats().OpenConnections != 0 {
+		t.Fatal("backup connection was not discarded")
+	}
+	var catalog string
+	if err := backupDB.QueryRowContext(ctx, "SELECT current_database(), value FROM retained").Scan(&catalog, &value); err != nil || catalog != "vault" || value != 99 {
+		t.Fatalf("replacement backup connection: catalog=%q value=%d err=%v", catalog, value, err)
+	}
+	if err := backupDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxIdleConns(0)
+	if err := db.QueryRowContext(ctx, "SELECT value FROM retained").Scan(&value); err != nil || value != 99 {
+		t.Fatalf("primary after closing backup pool: value=%d err=%v", value, err)
+	}
+}
