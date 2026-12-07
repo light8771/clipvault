@@ -22,6 +22,10 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M9 12h6M9 16h4"/></svg>
           <span>{{T "menu.groups"}}</span>
         </a>
+        <a class="amenu-item{{if eq .Menu "tags"}} active{{end}}" href="/settings/tags"{{if eq .Menu "tags"}} aria-current="page"{{end}}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h7l11 11-7 7L3 10V3z"/><path d="M7 7h.01"/></svg>
+          <span>{{T "tags.manage.title"}}</span>
+        </a>
         <a class="amenu-item{{if eq .Menu "data-api"}} active{{end}}" href="/data-api"{{if eq .Menu "data-api"}} aria-current="page"{{end}}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
           <span>{{T "menu.data_api"}}</span>

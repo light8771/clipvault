@@ -10,6 +10,8 @@ import { registerLicense } from './license.js';
 import { registerTextUtils } from './text-utils.js';
 import { registerHistoryActions } from './history-actions.js';
 import { registerHistoryList } from './history-list.js';
+import { registerHistoryTags } from './history-tags.js';
+import { armConfirm } from './confirm-arm.js';
 import { registerAppearanceTheme } from './appearance-theme.js';
 import { registerAppearanceBackground } from './appearance-background.js';
 import { registerAppearanceLoader } from './appearance-loader.js';
@@ -29,10 +31,12 @@ registerActions({
   'locate-item': element => app.doLocate(Number(element.dataset.itemId)),
   'copy-item': element => app.doCopy(Number(element.dataset.itemId)),
   'star-item': element => app.doStar(Number(element.dataset.itemId), element),
+  'filter-tag': element => app.selectTag(Number(element.dataset.tagId), element.textContent),
+  'edit-tags': element => app.openTagEditor(app.items.get(Number(element.dataset.itemId))),
   'toggle-sensitive': element => app.doToggleSensitive(Number(element.dataset.itemId)),
   'view-managed-image': element => app.doViewManagedImage(Number(element.dataset.itemId)),
   'assign-group': element => app.openGroupModal('assign', { itemId: Number(element.dataset.itemId) }),
-  'delete-item': element => app.doDelete(Number(element.dataset.itemId), element.closest('article'))
+  'delete-item': element => armConfirm(element, window.clipvaultI18n.t('groups.confirm_delete'), () => app.doDelete(Number(element.dataset.itemId)))
 });
 registerNotifications();
 registerRuntimeState();
@@ -43,6 +47,7 @@ registerLicense();
 registerTextUtils();
 registerHistoryActions();
 registerHistoryList();
+registerHistoryTags();
 registerAppearanceTheme();
 registerAppearanceBackground();
 registerAppearanceLoader();

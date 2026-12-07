@@ -402,6 +402,8 @@ export function registerSettingsStorage() {
     if (dirScope) dirScope.value = db.scope && db.scope.mode || 'full';
     const dirFullFallbackDays = document.getElementById('cfg-dirBackupFullFallbackDays');
     if (dirFullFallbackDays) dirFullFallbackDays.value = db.fullFallbackDays !== undefined && db.fullFallbackDays !== null ? db.fullFallbackDays : 7;
+    const dirMaxPartMiB = document.getElementById('cfg-dirBackupMaxPartMiB');
+    if (dirMaxPartMiB) dirMaxPartMiB.value = db.maxPartMiB;
     if (dirPwd) dirPwd.value = '';
     if (dirPwdClear) dirPwdClear.checked = false;
     const dirHasPwd = db.password === '__set__';

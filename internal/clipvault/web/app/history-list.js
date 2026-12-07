@@ -97,6 +97,7 @@ export function registerHistoryList() {
 	  const canCopy = !isEvent && !managedImage;
       return `<article data-id="${it.id}" data-kind="${kindKey}" data-record-type="${it.recordType}" data-starred="${it.starred ? '1' : '0'}"${sensAttr}>
         <div class="card-body">${bodyHTML}</div>
+        ${app.renderItemTags?.(it) || ''}
         <div class="card-foot">
           <div class="card-meta">
             <span class="mid">#${it.id}</span>
@@ -116,7 +117,8 @@ export function registerHistoryList() {
 			${canCopy ? `<button class="ab cp" data-action="copy-item" data-item-id="${it.id}" title="${app.esc(t('common.copy'))}" aria-label="${app.esc(t('common.copy'))}">${app.cpHTML}</button>` : ''}
             ${!isEvent ? `<button class="ab star${it.starred ? ' on' : ''}" data-action="star-item" data-item-id="${it.id}" title="${app.esc(starTitle)}">${starHTML}</button>
             <button class="ab sens${it.sensitive ? ' on' : ''}" data-action="toggle-sensitive" data-item-id="${it.id}" title="${it.sensitive ? app.esc(t('history.unmark_sensitive')) : app.esc(t('history.mark_sensitive'))}">${app.sensBtnHTML}</button>
-            <button class="ab group-btn" data-action="assign-group" data-item-id="${it.id}" title="${app.esc(t('groups.modal_assign'))}">${app.groupBtnHTML}</button>` : ''}
+            <button class="ab group-btn" data-action="assign-group" data-item-id="${it.id}" title="${app.esc(t('groups.modal_assign'))}">${app.groupBtnHTML}</button>
+            ${app.renderEditTagButton?.(it) || ''}` : ''}
             <button class="ab del" data-action="delete-item" data-item-id="${it.id}" title="${app.esc(t('common.delete'))}">${app.delHTML}</button>
           </div>
         </div>
@@ -183,6 +185,7 @@ export function registerHistoryList() {
       if (app.currentGroupID > 0) {
         p.set('group_id', app.currentGroupID);
       }
+      if (app.currentTagID) p.set('tag_id', app.currentTagID);
       if (app.filterDateFrom) p.set('date_from', app.filterDateFrom);
       if (app.filterDateTo) p.set('date_to', app.filterDateTo);
       if (url === '/api/v1/items' || url === '/api/v1/items/sensitive') {
@@ -206,7 +209,9 @@ export function registerHistoryList() {
       }
       app.totalCount = total;
       app.fullTotalCount = d.fullTotal !== undefined ? d.fullTotal : app.totalCount;
-      app.render(d.items || [], q);
+      const items = d.items || [];
+      app.updateTagFilterLabel?.(items);
+      app.render(items, q);
       app.updatePagination();
     } catch (e) {
       if (revision !== app.searchRevision || e?.name === 'AbortError') return;

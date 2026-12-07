@@ -40,3 +40,17 @@ test('superseded initialization does not run another history search', async () =
   app.search = () => assert.fail('superseded initialization queried history');
   await app.init();
 });
+
+test('tag management deep link applies the tag before the first search', async () => {
+  window.location.search = '?tag_id=42';
+  let selected;
+  app.loadSourceExesForHistory = async () => true;
+  app.applyTagFilter = id => { selected = id; };
+  app.search = () => assert.equal(selected, 42);
+  try {
+    await app.init();
+  } finally {
+    window.location.search = '';
+    delete app.applyTagFilter;
+  }
+});

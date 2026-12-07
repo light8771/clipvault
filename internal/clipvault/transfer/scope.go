@@ -8,10 +8,11 @@ import (
 
 // ExportVersion 11 also preserves per-image OCR results and user edits.
 // Earlier exports are intentionally not accepted.
-const ExportVersion = 11
+const ExportVersion = 12
 
 // Scope is the shared range contract for export and backup operations.
 type Scope struct {
+	TagRevision int64  `json:"-"`
 	OCRRevision int64  `json:"-"`
 	Mode        string `json:"mode"`
 	From        string `json:"from"`

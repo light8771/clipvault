@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clipboard_ext/internal/clipvault/domain"
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 func managedImageTestPNG(t *testing.T) []byte {
@@ -236,7 +237,7 @@ func TestBackupSnapshotKeepsManagedImageDuringRemoval(t *testing.T) {
 				if count != 0 {
 					return errors.New("前台查询仍能看到已删除的图片")
 				}
-				_, err := snapshot.writeJSON(scope, &backup)
+				_, err := snapshot.writeJSON(scope, &backup, transfer.MaxJSONBytes)
 				return err
 			})
 			if err != nil {

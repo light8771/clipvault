@@ -75,6 +75,7 @@ func TestApplicationPageRoutesAreExact(t *testing.T) {
 		"/settings/language":   "settings",
 		"/settings/appearance": "settings",
 		"/settings/history":    "settings",
+		"/settings/tags":       "settings",
 		"/settings/general":    "settings",
 		"/settings/security":   "settings",
 		"/settings/storage":    "settings",
@@ -170,7 +171,7 @@ func TestApplicationEntryPointsHaveDisjointPageModules(t *testing.T) {
 		{
 			entry: "/app/settings-bootstrap.js",
 			forbidden: []string{
-				"history-actions.js", "history-lifecycle.js", "history-list.js", "history-navigation.js",
+				"history-actions.js", "history-lifecycle.js", "history-list.js", "history-navigation.js", "history-tags.js",
 			},
 		},
 	}

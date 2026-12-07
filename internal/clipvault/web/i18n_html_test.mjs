@@ -57,9 +57,10 @@ test('modal templates escape malicious translations and indirect labels exactly 
   let checked = 0;
   for (const file of ['auth', 'recovery', 'transfer', 'settings-storage', 'settings-log-directory']) {
     const source = read(`app/${file}.js`);
+    const scopeFields = source.match(/^function exportScopeFields\([\s\S]*?^\}/m)?.[0] ?? '';
     for (const match of source.matchAll(/const html = (`[\s\S]*?`);/g)) {
       for (const enabled of [false, true]) {
-        const html = vm.runInNewContext(match[1], {
+        const html = vm.runInNewContext(scopeFields + '\n' + match[1], {
           app, t: () => payload, title: payload, oldLabel: payload,
           removeWarning: payload, submitLabel: payload, closeSvg: '<svg></svg>',
           isRemove: enabled, isChange: enabled, isReset: enabled

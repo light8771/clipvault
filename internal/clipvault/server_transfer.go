@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -52,20 +53,23 @@ func (s *SearchServer) handleExportData(w http.ResponseWriter, r *http.Request) 
 	}
 	// 统一校验（与备份 resolveBackupScope 共用 validateExportScope），
 	// 修复 range 模式只查非空不查 From>=To 的静默空导出问题。
-	var err error
-	scope, err = normalizeExportRange(scope, s.configuredTimeZone())
+	normalizedScope, err := normalizeExportRange(scope, s.configuredTimeZone())
 	if err != nil {
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_export_scope", s.i18nT("api.error.invalid_export_scope", nil), err)
 		return
 	}
-	if err := validateExportScope(scope); err != nil {
+	if err := validateExportScope(normalizedScope); err != nil {
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_export_scope", s.i18nT("api.error.invalid_export_scope", nil), err)
 		return
 	}
-	if err := setExportWriteDeadline(w, time.Now()); err != nil {
+	now := time.Now()
+	if err := setExportWriteDeadline(w, now); err != nil {
 		s.writeAPIError(w, http.StatusInternalServerError, "export_deadline_failed", s.i18nT("api.error.export_deadline_failed", nil), err)
 		return
 	}
+	// 文件名保留用户选择的日期；查询使用已转换成半开区间的范围。
+	downloadName := exportDownloadName(format, scope, now)
+	scope = normalizedScope
 
 	switch format {
 	case "xlsx":
@@ -79,7 +83,7 @@ func (s *SearchServer) handleExportData(w http.ResponseWriter, r *http.Request) 
 			s.writeError(w, err)
 			return
 		}
-		if err := serveExportFile(w, r, file, "clipvault-data.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); err != nil {
+		if err := serveExportFile(w, r, file, downloadName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); err != nil {
 			s.logger.Error("data_export_failed", err, map[string]any{"format": "xlsx", "mode": scope.Mode})
 			return
 		}
@@ -96,7 +100,7 @@ func (s *SearchServer) handleExportData(w http.ResponseWriter, r *http.Request) 
 			s.writeError(w, err)
 			return
 		}
-		if err := serveExportFile(w, r, file, "clipvault-data.json", "application/json; charset=utf-8"); err != nil {
+		if err := serveExportFile(w, r, file, downloadName, "application/json; charset=utf-8"); err != nil {
 			s.logger.Error("data_export_failed", err, map[string]any{"format": "json", "mode": scope.Mode})
 			return
 		}
@@ -134,7 +138,7 @@ func (s *SearchServer) handleExportData(w http.ResponseWriter, r *http.Request) 
 			s.writeError(w, err)
 			return
 		}
-		if err := serveExportFile(w, r, file, "clipvault-data.cvexport", "application/octet-stream"); err != nil {
+		if err := serveExportFile(w, r, file, downloadName, "application/octet-stream"); err != nil {
 			s.logger.Error("data_export_failed", err, map[string]any{"format": "cvexport", "mode": scope.Mode})
 			return
 		}
@@ -142,6 +146,19 @@ func (s *SearchServer) handleExportData(w http.ResponseWriter, r *http.Request) 
 	default:
 		s.writeAPIError(w, http.StatusBadRequest, "unsupported_format", s.i18nT("api.error.unsupported_export_format", nil), nil)
 	}
+}
+
+// scope 的日期或 RFC3339 边界已由导出处理器验证。去掉时间中的冒号，
+// 让范围标识在 Windows 上可用，同时保留日期选择器中的结束日期。
+func exportDownloadName(format string, scope ExportScope, now time.Time) string {
+	label := "full"
+	switch scope.Mode {
+	case "range":
+		label = strings.ReplaceAll(scope.From+"_to_"+scope.To, ":", "")
+	case "incremental":
+		label = "after-" + strconv.FormatInt(scope.SinceID, 10)
+	}
+	return "clipvault-data_" + label + "_" + now.Format("20060102-150405.000") + "." + format
 }
 
 // handleImportData imports a JSON, XLSX, or encrypted .cvexport export file.

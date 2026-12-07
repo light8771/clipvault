@@ -9,27 +9,39 @@ const t = window.clipvaultI18n.t;
 // 弹窗关闭按钮 SVG（三个对话框共用）。
 const closeSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
+function exportScopeFields(prefix) {
+  return `
+    <div class="export-scope-options" role="group" aria-label="${app.esc(t('transfer.scope_title'))}">
+      <label><input type="radio" name="${prefix}ScopeMode" value="full" checked> ${app.esc(t('transfer.scope_all'))}</label>
+      <label><input type="radio" name="${prefix}ScopeMode" value="range"> ${app.esc(t('transfer.scope_range'))}</label>
+    </div>
+    <div id="${prefix}RangeFields" class="export-date-fields hidden">
+      <label class="export-dialog-field">
+        ${app.esc(t('transfer.range_start_date'))}
+        <input type="date" id="${prefix}From" class="lock-input" aria-describedby="${prefix}RangeHint">
+      </label>
+      <label class="export-dialog-field">
+        ${app.esc(t('transfer.range_end_date'))}
+        <input type="date" id="${prefix}To" class="lock-input" aria-describedby="${prefix}RangeHint">
+      </label>
+      <p id="${prefix}RangeHint" class="export-range-hint">${app.esc(t('transfer.range_inclusive_hint'))}</p>
+    </div>
+  `;
+}
+
 export function registerTransfer() {
   app.authedDownload = downloadProtectedFile;
   // ── Export scope dialog (full / date range) ─────────────────
   app.showExportScopeDialog = function (performExport) {
     const html = `
       <div class="modal-overlay" id="exportScopeOverlay">
-        <div class="modal-box secondary-box" data-modal-panel>
+        <div class="modal-box export-dialog" data-modal-panel>
           <div class="modal-head">
             <span class="modal-title">${app.esc(t('transfer.scope_title'))}</span>
             <button class="modal-close" type="button" data-action="close-export-scope" aria-label="${app.esc(t('transfer.scope_close_label'))}">${closeSvg}</button>
           </div>
-          <div class="modal-body u-inline-16">
-            <div class="u-inline-22">
-              <label class="u-inline-23"><input type="radio" name="exportScopeMode" value="full" checked> ${app.esc(t('transfer.scope_all'))}</label>
-              <label class="u-inline-24"><input type="radio" name="exportScopeMode" value="range"> ${app.esc(t('transfer.scope_range'))}</label>
-            </div>
-            <div id="exportRangeFields" class="hidden u-inline-22">
-              <input type="date" id="exportFrom" class="lock-input u-inline-25">
-              <span class="u-inline-26">${app.esc(t('transfer.range_sep'))}</span>
-              <input type="date" id="exportTo" class="lock-input u-inline-27">
-            </div>
+          <div class="modal-body">
+            ${exportScopeFields('export')}
             <button type="button" class="lock-btn export-start-btn" data-action="confirm-export-scope">${app.esc(t('transfer.start_export'))}</button>
           </div>
         </div>
@@ -98,27 +110,25 @@ export function registerTransfer() {
     }
     const html = `
       <div class="modal-overlay" id="cvexportOverlay">
-        <div class="modal-box secondary-box" data-modal-panel>
+        <div class="modal-box export-dialog" data-modal-panel>
           <div class="modal-head">
             <span class="modal-title">${app.esc(t('transfer.export_encrypted_btn'))}</span>
             <button class="modal-close" type="button" data-action="close-encrypted-export" aria-label="${app.esc(t('transfer.encrypted_close_label'))}">${closeSvg}</button>
           </div>
-          <div class="modal-body u-inline-16">
-            <p class="u-inline-28">
+          <div class="modal-body">
+            <p class="export-dialog-note">
               ${app.esc(t('transfer.encrypted_note'))}
             </p>
-            <div class="u-inline-22">
-              <label class="u-inline-23"><input type="radio" name="cvexportScopeMode" value="full" checked> ${app.esc(t('transfer.scope_all'))}</label>
-              <label class="u-inline-24"><input type="radio" name="cvexportScopeMode" value="range"> ${app.esc(t('transfer.scope_range'))}</label>
-            </div>
-            <div id="cvexportRangeFields" class="hidden u-inline-22">
-              <input type="date" id="cvexportFrom" class="lock-input u-inline-25">
-              <span>${app.esc(t('transfer.range_sep'))}</span>
-              <input type="date" id="cvexportTo" class="lock-input u-inline-27">
-            </div>
+            ${exportScopeFields('cvexport')}
             <form id="cvexportForm" class="lock-form">
-              <input type="password" id="cvexportPwd" class="lock-input" placeholder="${app.esc(t('backup.encryption_password'))}" autocomplete="new-password">
-              <input type="password" id="cvexportConfirm" class="lock-input" placeholder="${app.esc(t('auth.pwd_confirm'))}" autocomplete="new-password">
+              <label class="export-dialog-field">
+                ${app.esc(t('backup.encryption_password'))}
+                <input type="password" id="cvexportPwd" class="lock-input" autocomplete="new-password">
+              </label>
+              <label class="export-dialog-field">
+                ${app.esc(t('auth.pwd_confirm'))}
+                <input type="password" id="cvexportConfirm" class="lock-input" autocomplete="new-password">
+              </label>
               <button type="submit" class="lock-btn">${app.esc(t('transfer.export_encrypted_btn'))}</button>
             </form>
             <p class="lock-err hidden" id="cvexportErr"></p>

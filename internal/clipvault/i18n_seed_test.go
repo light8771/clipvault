@@ -203,3 +203,41 @@ func TestI18nSeedSkipsWhenMarkerCurrent(t *testing.T) {
 		t.Fatalf("seed version = %d, want %d", version, I18nSchemaVersion)
 	}
 }
+
+func TestI18nSeedReopensExistingDatabaseWithNewKeys(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(StoreOptions{DataDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	key := "tags.manage.title"
+	if _, err := store.db.ExecContext(ctx, `DELETE FROM i18n_translations WHERE translation_key = ?`, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `DELETE FROM i18n_keys WHERE translation_key = ?`, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `UPDATE i18n_keys SET updated_at = 1 WHERE translation_key = 'common.save'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `UPDATE settings SET value = to_json(CAST(? AS INTEGER)) WHERE key = ?`, I18nSchemaVersion-1, i18nSeedVersionSettingKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = OpenStore(StoreOptions{DataDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var title string
+	if err := store.db.QueryRowContext(ctx, `SELECT translation_value FROM i18n_translations WHERE language_code = ? AND translation_key = ?`, I18nChinese, key).Scan(&title); err != nil || title != "标签管理" {
+		t.Fatalf("新增词条 = %q, %v", title, err)
+	}
+	var updated int64
+	if err := store.db.QueryRowContext(ctx, `SELECT updated_at FROM i18n_keys WHERE translation_key = 'common.save'`).Scan(&updated); err != nil || updated != 1 {
+		t.Fatalf("未变动词条被重写: updated_at = %d, %v", updated, err)
+	}
+}

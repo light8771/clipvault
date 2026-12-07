@@ -21,6 +21,8 @@ func (s *Store) ImportFullJSON(ctx context.Context, data []byte) error {
 // importExportData imports a validated complete export in one transaction.
 // JSON and XLSX both use this path so their restore behavior cannot diverge.
 func (s *Store) importExportData(ctx context.Context, export ExportData) error {
+	s.tagWriteMu.Lock()
+	defer s.tagWriteMu.Unlock()
 	if err := validateExportData(export); err != nil {
 		return err
 	}
@@ -172,6 +174,9 @@ func (s *Store) importExportData(ctx context.Context, export ExportData) error {
 		if k != len(batch) {
 			return fmt.Errorf("imported %d ids for batch of %d items", k, len(batch))
 		}
+		if err := importItemTags(ctx, tx, batch, itemIDMap); err != nil {
+			return err
+		}
 	}
 
 	// Import item_groups with remapped IDs (batched for throughput). Links are
@@ -293,6 +298,9 @@ func validateExportData(export ExportData) error {
 }
 
 func validateStoredHistoryItem(item StoredItem) error {
+	if err := validatePortableItemTags(item); err != nil {
+		return err
+	}
 	if err := domain.ValidateOCR(item.OCR, item.RecordType); err != nil {
 		return err
 	}

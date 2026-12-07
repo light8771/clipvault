@@ -133,7 +133,7 @@ func (cfg *Config) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	dir, err := requiredJSONObject(backup["dirBackup"], "config.backup.dirBackup",
-		"enabled", "runOnStartup", "interval", "dir", "password", "scope", "fullFallbackDays")
+		"enabled", "runOnStartup", "interval", "dir", "password", "scope", "maxPartMiB", "fullFallbackDays")
 	if err != nil {
 		return err
 	}
@@ -329,6 +329,7 @@ type DirBackupConfig struct {
 	Dir              string      `json:"dir"`              // 目标目录路径
 	Password         string      `json:"password"`         // 加密备份密码（必填）
 	Scope            ExportScope `json:"scope"`            // 备份范围 full/range/incremental
+	MaxPartMiB       int         `json:"maxPartMiB"`       // 单个分片压缩前的 JSON 上限，单位 MiB
 	FullFallbackDays int         `json:"fullFallbackDays"` // 距上次全量超过该天数后自动全量兜底，0=不自动兜底，默认7
 }
 

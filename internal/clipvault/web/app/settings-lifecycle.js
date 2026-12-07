@@ -28,6 +28,7 @@ export function registerSettingsLifecycle() {
     }
     await Promise.all([app.loadSettings(), app.loadLicenseStatus(), app.loadGroups(), app.loadOCRSettings?.()]);
     if (document.getElementById('groupsPageTree')) await app.renderGroupsPage();
+    await app.loadManagedTags?.();
     if (app.loadSystemInfo) app.loadSystemInfo();
   };
 
@@ -37,8 +38,10 @@ export function registerSettingsLifecycle() {
 
     document.addEventListener('visibilitychange', async () => {
       if (document.visibilityState !== 'visible') return;
+      const wasSecondary = app.authState?.secondaryAuthed;
       if (!await app.checkAuthStatus()) return;
       await app.loadLicenseStatus();
+      if (!wasSecondary && app.authState?.secondaryAuthed) await app.loadManagedTags?.();
     });
   })();
 }

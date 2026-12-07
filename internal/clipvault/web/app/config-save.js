@@ -121,6 +121,7 @@ export function registerConfigSave() {
           enabled: document.getElementById('cfg-dirBackupEnabled')?.checked || false,
           runOnStartup: document.getElementById('cfg-dirBackupRunOnStartup')?.checked || false,
           interval: parseInt(document.getElementById('cfg-dirBackupInterval')?.value) || 24,
+          maxPartMiB: document.getElementById('cfg-dirBackupMaxPartMiB').valueAsNumber,
           dir: document.getElementById('cfg-dirBackupDir')?.value.trim() || '',
           password: app.backupPwdValue('cfg-dirBackupPwd', 'cfg-dirBackupPwdClear'),
           scope: {
@@ -246,6 +247,11 @@ export function registerConfigSave() {
     // 其他页面保存时服务端已存的备份配置由后端自行校验。
     const onBackupPage = !!document.getElementById('cfg-dirBackupEnabled');
     if (onBackupPage) {
+      const dirMaxPartMiB = document.getElementById('cfg-dirBackupMaxPartMiB');
+      if (!dirMaxPartMiB.validity.valid) {
+        app.toast(t('backup.dir_part_size_invalid', { max: dirMaxPartMiB.max }), 'err');
+        return false;
+      }
       const emailMaxPartSizeMB = newCfg.backup.emailBackup.maxPartSize / (1024 * 1024);
       if (!Number.isInteger(emailMaxPartSizeMB) || emailMaxPartSizeMB < 1 || emailMaxPartSizeMB > 50) {
         app.toast(t('backup.max_part_size_invalid'), 'err');

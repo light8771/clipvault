@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // newExportHTTPTestServer 搭建与生产路由一致的处理链
@@ -49,7 +52,7 @@ func newExportTestStore(t *testing.T) *Store {
 // assertDownloadIntegrity 校验文件下载响应的完整性契约：
 // 声明的 Content-Length 与实际响应体字节一致（Envelope 缓冲重包
 // 破坏该契约时，net/http 会中止连接，ReadAll 直接报错）。
-func assertDownloadIntegrity(t *testing.T, resp *http.Response) []byte {
+func assertDownloadIntegrity(t *testing.T, resp *http.Response, scopeLabel, extension string) []byte {
 	t.Helper()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -65,8 +68,15 @@ func assertDownloadIntegrity(t *testing.T, resp *http.Response) []byte {
 	if len(body) == 0 {
 		t.Fatal("download body is empty")
 	}
-	if disposition := resp.Header.Get("Content-Disposition"); disposition == "" {
-		t.Fatal("download response has no Content-Disposition")
+	disposition, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+	name := params["filename"]
+	stamp, hasScope := strings.CutPrefix(name, "clipvault-data_"+scopeLabel+"_")
+	stamp, hasExtension := strings.CutSuffix(stamp, "."+extension)
+	if err != nil || disposition != "attachment" || !hasScope || !hasExtension {
+		t.Fatalf("unexpected Content-Disposition: %q", resp.Header.Get("Content-Disposition"))
+	}
+	if _, err := time.Parse("20060102-150405.000", stamp); err != nil {
+		t.Fatalf("download filename timestamp: %q: %v", name, err)
 	}
 	return body
 }
@@ -84,7 +94,7 @@ func TestExportJSONOverFullHTTPStack(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("json export status = %d", resp.StatusCode)
 	}
-	body := assertDownloadIntegrity(t, resp)
+	body := assertDownloadIntegrity(t, resp, "full", "json")
 
 	var export ExportData
 	if err := json.Unmarshal(body, &export); err != nil {
@@ -109,7 +119,7 @@ func TestExportXLSXOverFullHTTPStack(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("xlsx export status = %d", resp.StatusCode)
 	}
-	body := assertDownloadIntegrity(t, resp)
+	body := assertDownloadIntegrity(t, resp, "full", "xlsx")
 
 	book, err := decodeImportXLSX(body)
 	if err != nil {
@@ -123,7 +133,7 @@ func TestExportXLSXOverFullHTTPStack(t *testing.T) {
 func TestExportCVExportOverFullHTTPStack(t *testing.T) {
 	ts := newExportHTTPTestServer(t, newExportTestStore(t))
 
-	resp, err := http.Post(ts.URL+"/api/v1/transfer/export?format=cvexport",
+	resp, err := http.Post(ts.URL+"/api/v1/transfer/export?format=cvexport&mode=range&from=2000-01-01&to=2099-12-31",
 		"application/json", bytes.NewReader([]byte(`{"password":"test-password"}`)))
 	if err != nil {
 		t.Fatalf("POST cvexport export: %v", err)
@@ -132,7 +142,7 @@ func TestExportCVExportOverFullHTTPStack(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("cvexport export status = %d", resp.StatusCode)
 	}
-	body := assertDownloadIntegrity(t, resp)
+	body := assertDownloadIntegrity(t, resp, "2000-01-01_to_2099-12-31", "cvexport")
 
 	if !IsCVExport(body) {
 		t.Fatalf("cvexport export body has no CVEXP magic, got %q", body[:min(len(body), 8)])

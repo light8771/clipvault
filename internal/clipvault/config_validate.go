@@ -5,6 +5,8 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
+
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 func validateConfig(cfg Config) error {
@@ -65,6 +67,9 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Backup.EmailBackup.MaxPartSize < 1<<20 || cfg.Backup.EmailBackup.MaxPartSize > 50<<20 {
 		return fmt.Errorf("email maxPartSize must be between 1 and 50 MiB")
+	}
+	if cfg.Backup.DirBackup.MaxPartMiB < 1 || cfg.Backup.DirBackup.MaxPartMiB > transfer.MaxJSONMiB {
+		return fmt.Errorf("%s", templateT("backup.dir_part_size_invalid", map[string]any{"max": transfer.MaxJSONMiB}))
 	}
 	if cfg.Backup.DirBackup.FullFallbackDays < 0 || cfg.Backup.DirBackup.FullFallbackDays > 365 ||
 		cfg.Backup.EmailBackup.FullFallbackDays < 0 || cfg.Backup.EmailBackup.FullFallbackDays > 365 {

@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"time"
+
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 // doDirBackup 执行一次目录备份。调用方必须已持有 execMu
@@ -44,17 +46,14 @@ func (bs *BackupService) doDirBackup(cfg Config, trigger string, forceFull bool)
 	format := "cvexport"
 	// 无数据可备份时跳过：增量没有新记录、或全量时库为空，
 	// 都不产生空备份文件，水位线保持不动。
-	var fullPath string
-	var size, exportedMaxID int64
-	total, err := bs.withBackupRows(scope, func(snapshot *exportSnapshot, _ int) error {
+	var batch directoryBackupBatch
+	defer batch.cleanup()
+	total, err := bs.withBackupRows(scope, func(snapshot *exportSnapshot, total int) error {
 		var err error
-		fullPath, size, exportedMaxID, err = snapshot.writeBackupFileStream(db.Dir, now, db.Password, scope)
+		batch, err = snapshot.stageDirectoryBackup(db, now, scope, total)
 		return err
 	})
 	if err != nil {
-		if fullPath != "" {
-			_ = os.Remove(fullPath)
-		}
 		return fail(now, scope, autoFallback, "", err)
 	}
 	if total == 0 {
@@ -67,19 +66,23 @@ func (bs *BackupService) doDirBackup(cfg Config, trigger string, forceFull bool)
 		return nil
 	}
 
-	wm, wmErr := updateBackupWatermark(bs.store, "dir", scope, exportedMaxID)
+	fullPath, err := batch.publish(db.Dir)
+	if err != nil {
+		return fail(now, scope, autoFallback, "", err)
+	}
+	wm, wmErr := updateBackupWatermark(bs.store, "dir", scope, batch.maxID)
 	if wmErr != nil {
 		bs.logger.Error("dir_backup_watermark_failed", wmErr, map[string]any{"mode": scope.Mode})
 		return fail(now, scope, autoFallback, fullPath, fmt.Errorf("%s: %w", templateT("backup.err_progress_after_file", nil), wmErr))
 	}
 	bs.setDirStatus(makeBackupStatus(now, true, scope, autoFallback, wm, "", fullPath, trigger))
-	bs.recordBackupHistory("dir", trigger, scope.Mode, true, nil, db.Dir, format, 1, total)
-	bs.logger.Info("dir_backup_ok", map[string]any{"file": fullPath, "size": size, "mode": scope.Mode, "autoFallback": autoFallback, "trigger": trigger})
+	bs.recordBackupHistory("dir", trigger, scope.Mode, true, nil, db.Dir, format, len(batch.parts), total)
+	bs.logger.Info("dir_backup_ok", map[string]any{"file": fullPath, "size": batch.size, "parts": len(batch.parts), "mode": scope.Mode, "autoFallback": autoFallback, "trigger": trigger})
 	return nil
 }
 
 // writeBackupFileStream 将加密备份写入目标目录，扩展名固定为 .cvexport。
-func (snapshot *exportSnapshot) writeBackupFileStream(dir string, now time.Time, password string, scope ExportScope) (string, int64, int64, error) {
+func (snapshot *exportSnapshot) writeBackupFileStream(dir string, now time.Time, password string, scope ExportScope, maxJSONBytes int) (string, int64, int64, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", 0, 0, fmt.Errorf("%s: %w", templateT("backup.err_mkdir", nil), err)
 	}
@@ -95,7 +98,7 @@ func (snapshot *exportSnapshot) writeBackupFileStream(dir string, now time.Time,
 			_ = os.Remove(path)
 		}
 	}()
-	maxID, err := snapshot.exportBackupTo(file, password, scope)
+	maxID, err := snapshot.exportBackupTo(file, password, scope, maxJSONBytes)
 	if err != nil {
 		return "", 0, 0, err
 	}
@@ -118,18 +121,21 @@ func (snapshot *exportSnapshot) writeBackupFileStream(dir string, now time.Time,
 //
 // 目录备份与邮件备份共用此实现，加密密码规则一致。
 // 返回最后一条记录的 id（无数据时为 0），供写水印使用。
-func (snapshot *exportSnapshot) exportBackupTo(dst io.Writer, password string, scope ExportScope) (int64, error) {
+func (snapshot *exportSnapshot) exportBackupTo(dst io.Writer, password string, scope ExportScope, maxJSONBytes int) (int64, error) {
 	if password == "" {
 		return 0, errors.New(templateT("backup.err_password_required", nil))
 	}
 	var maxID int64
 	err := WriteCVExport(dst, password, func(plain io.Writer) error {
 		var streamErr error
-		maxID, streamErr = snapshot.writeJSON(scope, plain)
+		maxID, streamErr = snapshot.writeJSON(scope, plain, maxJSONBytes)
 		return streamErr
 	})
 	if err != nil {
-		return 0, fmt.Errorf("%s: %w", templateT("backup.err_encrypt", nil), err)
+		if errors.Is(err, transfer.ErrJSONTooLarge) {
+			return 0, err
+		}
+		return 0, fmt.Errorf("%s: %w", templateT("backup.err_write_cvexport", nil), err)
 	}
 	return maxID, nil
 }

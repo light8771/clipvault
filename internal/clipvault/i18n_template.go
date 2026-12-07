@@ -3,6 +3,8 @@ package clipvault
 import (
 	"html/template"
 	"sync/atomic"
+
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 // templateI18nService 是模板函数访问的包级服务指针。html/template 在包
@@ -39,6 +41,7 @@ func currentTemplateLanguage() string {
 // Go 调用点（storage/backup/搜索窗等无服务依赖路径）可用带参形态。
 func templateFuncMap() template.FuncMap {
 	return template.FuncMap{
-		"T": func(key string) string { return templateT(key, nil) },
+		"DirBackupMaxPartMiB": func() int { return transfer.MaxJSONMiB },
+		"T":                   func(key string) string { return templateT(key, nil) },
 	}
 }

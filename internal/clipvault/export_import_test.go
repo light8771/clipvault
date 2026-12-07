@@ -633,7 +633,11 @@ func TestXLSXRejectsFormulaAndCellOverflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := book.SetCellStr(xlsxRecordsSheet, "AA2", "unexpected"); err != nil {
+	extraCell, err := excelize.CoordinatesToCellName(len(xlsxRecordsHeader)+1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SetCellStr(xlsxRecordsSheet, extraCell, "unexpected"); err != nil {
 		t.Fatal(err)
 	}
 	extraColumnData, err := book.WriteToBuffer()
@@ -651,7 +655,7 @@ func TestXLSXRejectsFormulaAndCellOverflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := book.SetCellFormula(xlsxRecordsSheet, "AA2", `=""`); err != nil {
+	if err := book.SetCellFormula(xlsxRecordsSheet, extraCell, `=""`); err != nil {
 		t.Fatal(err)
 	}
 	blankFormulaData, err := book.WriteToBuffer()

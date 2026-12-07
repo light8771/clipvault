@@ -18,6 +18,11 @@ func (s *SearchServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_search_parameters", s.i18nT("api.error.invalid_search_parameters", nil), err)
 		return
 	}
+	tagID, err := parseOptionalPositiveInt64(r.URL.Query().Get("tag_id"), "tag_id")
+	if err != nil {
+		s.writeAPIError(w, http.StatusBadRequest, "invalid_tag_id", s.i18nT("api.error.invalid_search_parameters", nil), err)
+		return
+	}
 	groupID, err := parseOptionalPositiveInt64(r.URL.Query().Get("group_id"), "group_id")
 	if err != nil {
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_group_id", s.i18nT("api.error.invalid_group_id", nil), err)
@@ -53,7 +58,7 @@ func (s *SearchServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 	// Selecting a record projection is not a content oracle. In particular,
 	// record_type=content is exactly the default view and must not change
 	// sensitive-row visibility merely because the caller made it explicit.
-	hasContentOracleFilter := query != "" || kind != "" || starredOnly || dateFrom != "" || dateTo != "" || groupID != 0 || len(sourceExeNames) != 0
+	hasContentOracleFilter := query != "" || kind != "" || starredOnly || dateFrom != "" || dateTo != "" || groupID != 0 || tagID != 0 || len(sourceExeNames) != 0
 	opts := SearchOptions{
 		Query:             query,
 		Limit:             limit,
@@ -69,6 +74,7 @@ func (s *SearchServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 		IncludeSensitive:             secondaryReadable,
 		IncludeSensitivePlaceholders: !secondaryReadable && !hasContentOracleFilter,
 		GroupID:                      groupID,
+		TagID:                        tagID,
 		SourceExeNames:               sourceExeNames,
 		ExeAliases:                   cfg.Source.ExeAliases,
 	}
@@ -114,6 +120,10 @@ func (s *SearchServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 			items[i].EventFingerprint = ""
 			items[i].EventFormats = nil
 		}
+	}
+	if err := s.store.attachHistoryTags(r.Context(), items, secondaryReadable); err != nil {
+		s.writeError(w, err)
+		return
 	}
 	for i := range items {
 		items[i].Content = items[i].Content.Summary()
@@ -291,6 +301,11 @@ func (s *SearchServer) handleSensitiveSearch(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	cfg := s.cfgMgr.Get()
+	tagID, err := parseOptionalPositiveInt64(r.URL.Query().Get("tag_id"), "tag_id")
+	if err != nil {
+		s.writeAPIError(w, http.StatusBadRequest, "invalid_tag_id", s.i18nT("api.error.invalid_search_parameters", nil), err)
+		return
+	}
 	groupID, err := parseOptionalPositiveInt64(r.URL.Query().Get("group_id"), "group_id")
 	if err != nil {
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_group_id", s.i18nT("api.error.invalid_group_id", nil), err)
@@ -318,6 +333,7 @@ func (s *SearchServer) handleSensitiveSearch(w http.ResponseWriter, r *http.Requ
 		IncludeSensitive: true,
 		RecordType:       domain.HistoryRecordContent,
 		GroupID:          groupID,
+		TagID:            tagID,
 
 		SourceExeNames: sourceExeNames,
 		ExeAliases:     cfg.Source.ExeAliases,
@@ -330,6 +346,10 @@ func (s *SearchServer) handleSensitiveSearch(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	if err := s.store.attachHistoryTags(r.Context(), items, true); err != nil {
 		s.writeError(w, err)
 		return
 	}

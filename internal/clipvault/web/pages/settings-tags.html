@@ -1,0 +1,20 @@
+    </aside>
+    <div class="settings-main">
+      <header class="sd-head">
+        <h1 class="sd-title">{{T "tags.manage.title"}}</h1>
+        <p class="sd-desc">{{T "tags.manage.desc"}}</p>
+      </header>
+      <section class="ssec">
+        <div class="ssec-fields tag-manager" id="tagManager">
+          <form id="manageTagsSearch" class="tag-input-row">
+            <input id="manageTagsQuery" class="lock-input" type="search" autocomplete="off"
+              aria-label="{{T "history.tags.name"}}" placeholder="{{T "tags.manage.placeholder"}}">
+            <button class="btn-export" type="submit">{{T "common.search"}}</button>
+          </form>
+          <p id="manageTagsStatus" class="tag-status" role="status"></p>
+          <div id="manageTagsList"></div>
+          <button id="manageTagsMore" class="btn-export" type="button" hidden>{{T "history.tags.more"}}</button>
+        </div>
+      </section>
+    </div>
+  </main>

@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 func TestEmailPartCandidateUpperBoundUsesAllRemainingRows(t *testing.T) {
@@ -85,7 +87,7 @@ func TestBackupDataCanBeImported(t *testing.T) {
 		{name: "Encrypted", password: "backup-password"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			path, _, exportedMaxID, err := snapshot.writeBackupFileStream(t.TempDir(), time.Now(), test.password, ExportScope{Mode: "full"})
+			path, _, exportedMaxID, err := snapshot.writeBackupFileStream(t.TempDir(), time.Now(), test.password, ExportScope{Mode: "full"}, transfer.MaxJSONBytes)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -133,7 +135,7 @@ func TestBackupDataCanBeImported(t *testing.T) {
 }
 
 func TestBackupDataRejectsMissingPassword(t *testing.T) {
-	_, err := (&exportSnapshot{}).exportBackupTo(io.Discard, "", ExportScope{})
+	_, err := (&exportSnapshot{}).exportBackupTo(io.Discard, "", ExportScope{}, transfer.MaxJSONBytes)
 	if err == nil {
 		t.Fatal("没有密码必须拒绝备份")
 	}
@@ -380,11 +382,11 @@ func TestWriteBackupFileStreamUsesUniqueNames(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Unix(0, 0)
 	scope := ExportScope{Mode: "full"}
-	first, _, _, err := snapshot.writeBackupFileStream(dir, now, "backup-password", scope)
+	first, _, _, err := snapshot.writeBackupFileStream(dir, now, "backup-password", scope, transfer.MaxJSONBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, _, err := snapshot.writeBackupFileStream(dir, now, "backup-password", scope)
+	second, _, _, err := snapshot.writeBackupFileStream(dir, now, "backup-password", scope, transfer.MaxJSONBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,10 +410,11 @@ func TestWriteBackupFileStreamUsesUniqueNames(t *testing.T) {
 func completeScheduledBackupConfig() Config {
 	cfg := DefaultConfig()
 	cfg.Backup.DirBackup = DirBackupConfig{
-		Enabled:  true,
-		Interval: 1,
-		Dir:      `D:\backups`,
-		Password: "scheduled-backup-password",
+		Enabled:    true,
+		Interval:   1,
+		Dir:        `D:\backups`,
+		Password:   "scheduled-backup-password",
+		MaxPartMiB: transfer.MaxJSONMiB,
 	}
 	cfg.Backup.EmailBackup = EmailBackupConfig{
 		Enabled:     true,
@@ -651,7 +654,7 @@ func TestEmailBackupEncryptedPayloadRoundtrip(t *testing.T) {
 
 	// 未设置密码时拒绝导出
 	for _, format := range []string{"cvexport"} {
-		if _, err := snapshot.exportBackupTo(io.Discard, "", ExportScope{Mode: "full"}); err == nil {
+		if _, err := snapshot.exportBackupTo(io.Discard, "", ExportScope{Mode: "full"}, transfer.MaxJSONBytes); err == nil {
 			t.Fatalf("email backup without password was accepted for %s", format)
 		}
 	}
@@ -659,7 +662,7 @@ func TestEmailBackupEncryptedPayloadRoundtrip(t *testing.T) {
 	for _, format := range []string{"cvexport"} {
 		t.Run(format, func(t *testing.T) {
 			var buf bytes.Buffer
-			maxID, err := snapshot.exportBackupTo(&buf, "zip-roundtrip-pw", ExportScope{Mode: "full"})
+			maxID, err := snapshot.exportBackupTo(&buf, "zip-roundtrip-pw", ExportScope{Mode: "full"}, transfer.MaxJSONBytes)
 			if err != nil {
 				t.Fatal(err)
 			}

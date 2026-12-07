@@ -167,19 +167,63 @@ func (s *Store) DeleteI18nLanguage(ctx context.Context, code string) error {
 
 // ─── Key（官方语言 Schema）────────────────────────────────────────────────
 
-// upsertI18nKeys 幂等写入官方 Key 定义：冲突时更新 module/description、
-// 重新激活（is_active=true，支持退役后回归），但保留首见的 source_version。
-// 由调用方保证在事务内执行。
+// upsertI18nKeys 只写新增或发生变化的定义。把已有词条的 module 全量交给
+// ON CONFLICT DO UPDATE 会重写 DuckDB 的 module 索引，即使值完全一样。
 func upsertI18nKeys(ctx context.Context, tx *sql.Tx, defs []I18nKeyDef) error {
+	type keyState struct {
+		module, description string
+		active              bool
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT translation_key, module, description, is_active FROM i18n_keys`)
+	if err != nil {
+		return fmt.Errorf("read i18n key definitions: %w", err)
+	}
+	existing := make(map[string]keyState, len(defs))
+	for rows.Next() {
+		var key string
+		var state keyState
+		if err := rows.Scan(&key, &state.module, &state.description, &state.active); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan i18n key definition: %w", err)
+		}
+		existing[key] = state
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close i18n key definitions: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate i18n key definitions: %w", err)
+	}
+
 	nowMS := time.Now().UTC().UnixMilli()
-	for start := 0; start < len(defs); start += i18nUpsertChunk {
-		end := min(start+i18nUpsertChunk, len(defs))
-		chunk := defs[start:end]
+	var added []I18nKeyDef
+	for _, def := range defs {
+		state, found := existing[def.Key]
+		switch {
+		case !found:
+			added = append(added, def)
+		case state.module != def.Module:
+			if _, err := tx.ExecContext(ctx, `UPDATE i18n_keys
+				SET module = ?, description = ?, is_active = true, updated_at = ? WHERE translation_key = ?`,
+				def.Module, def.Description, nowMS, def.Key); err != nil {
+				return fmt.Errorf("move i18n key %q: %w", def.Key, err)
+			}
+		case !state.active || state.description != def.Description:
+			if _, err := tx.ExecContext(ctx, `UPDATE i18n_keys
+				SET description = ?, is_active = true, updated_at = ? WHERE translation_key = ?`,
+				def.Description, nowMS, def.Key); err != nil {
+				return fmt.Errorf("refresh i18n key %q: %w", def.Key, err)
+			}
+		}
+	}
+	for start := 0; start < len(added); start += i18nUpsertChunk {
+		end := min(start+i18nUpsertChunk, len(added))
+		chunk := added[start:end]
 		var sb strings.Builder
 		sb.WriteString(`INSERT INTO i18n_keys
 			(translation_key, module, description, source_version, is_active, created_at, updated_at)
 			VALUES `)
-		args := make([]any, 0, len(chunk)*7)
+		args := make([]any, 0, len(chunk)*6)
 		for i, def := range chunk {
 			if i > 0 {
 				sb.WriteString(", ")
@@ -187,13 +231,8 @@ func upsertI18nKeys(ctx context.Context, tx *sql.Tx, defs []I18nKeyDef) error {
 			sb.WriteString("(?, ?, ?, ?, true, ?, ?)")
 			args = append(args, def.Key, def.Module, def.Description, def.SourceVersion, nowMS, nowMS)
 		}
-		sb.WriteString(` ON CONFLICT(translation_key) DO UPDATE SET
-			module = excluded.module,
-			description = excluded.description,
-			is_active = true,
-			updated_at = excluded.updated_at`)
 		if _, err := tx.ExecContext(ctx, sb.String(), args...); err != nil {
-			return fmt.Errorf("upsert i18n keys [%d:%d]: %w", start, end, err)
+			return fmt.Errorf("insert i18n keys [%d:%d]: %w", start, end, err)
 		}
 	}
 	return nil

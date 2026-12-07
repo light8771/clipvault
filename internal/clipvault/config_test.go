@@ -16,6 +16,31 @@ func TestNotificationsDefault(t *testing.T) {
 	}
 }
 
+func TestDirectoryBackupPartSizeConfig(t *testing.T) {
+	defaults := DefaultConfig()
+	if defaults.Backup.DirBackup.MaxPartMiB != 500 {
+		t.Fatalf("default part size = %d MiB", defaults.Backup.DirBackup.MaxPartMiB)
+	}
+	for _, limit := range []int{0, 1, 16, 500, 501} {
+		cfg := defaults
+		cfg.Backup.DirBackup.MaxPartMiB = limit
+		encoded, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded Config
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if decoded.Backup.DirBackup.MaxPartMiB != limit {
+			t.Fatalf("round trip part size = %d, want %d", decoded.Backup.DirBackup.MaxPartMiB, limit)
+		}
+		if err := validateConfig(decoded); (err == nil) != (limit >= 1 && limit <= 500) {
+			t.Fatalf("part size %d MiB: %v", limit, err)
+		}
+	}
+}
+
 func TestValidateConfigRequiresLockPasswordForDirectLAN(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Search.ListenAddr = "0.0.0.0:15678"

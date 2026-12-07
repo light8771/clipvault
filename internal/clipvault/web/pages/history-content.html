@@ -61,6 +61,8 @@
         </button>
       </div>
       <div class="ctrl-right">
+        <button type="button" class="src-exe-btn" id="findTagsBtn" aria-haspopup="dialog">{{T "history.tags.title"}}</button>
+        <button type="button" class="src-exe-btn history-tag-chip" id="clearTagBtn" hidden></button>
         <div class="src-exe-dropdown" id="srcExeDropdown">
           <button type="button" class="src-exe-btn" id="srcExeBtn" aria-haspopup="true">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
@@ -100,6 +102,51 @@
       </button>
     </div>
     </div><!-- /.history-side -->
+
+    <dialog id="findTagsDialog" class="history-tag-dialog" aria-labelledby="findTagsTitle">
+      <div class="modal-box tag-modal-box">
+        <div class="modal-head">
+          <h2 class="modal-title" id="findTagsTitle">{{T "history.tags.title"}}</h2>
+          <form method="dialog"><button class="modal-close" aria-label="{{T "common.close"}}">×</button></form>
+        </div>
+        <div class="modal-body">
+          <form id="findTagsForm" class="history-tag-form">
+            <label class="tag-label" for="findTagName">{{T "history.tags.name"}}</label>
+            <div class="tag-input-row">
+              <input class="lock-input" type="search" id="findTagName" required autocomplete="off">
+              <button type="submit" class="lock-btn tag-submit">{{T "common.search"}}</button>
+              <button type="submit" class="btn-export" value="fuzzy">{{T "history.tags.fuzzy"}}</button>
+            </div>
+            <div id="findTagSuggestions" class="tag-suggestions" aria-label="{{T "history.tags.suggestions"}}" hidden></div>
+          </form>
+          <p id="findTagsStatus" class="tag-status" role="status"></p>
+          <div id="findTagsResults" class="tag-results"></div>
+          <button class="btn-export" type="button" id="moreTagsBtn" hidden>{{T "history.tags.more"}}</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="editTagsDialog" class="history-tag-dialog" aria-labelledby="editTagsTitle">
+      <div class="modal-box tag-modal-box">
+        <div class="modal-head">
+          <h2 class="modal-title" id="editTagsTitle">{{T "history.tags.edit"}}</h2>
+          <form method="dialog"><button class="modal-close" aria-label="{{T "common.close"}}">×</button></form>
+        </div>
+        <div class="modal-body">
+          <form id="editTagsForm" class="history-tag-form">
+            <label class="tag-label" for="editTagName">{{T "history.tags.name"}}</label>
+            <div class="tag-input-row">
+              <input class="lock-input" type="text" id="editTagName" required autocomplete="off" aria-describedby="editTagStatus">
+              <button type="submit" class="lock-btn tag-submit" id="saveTagBtn">{{T "history.tags.add"}}</button>
+              <button type="button" class="btn-export" id="cancelTagEditBtn" hidden>{{T "common.cancel"}}</button>
+            </div>
+            <div id="editTagSuggestions" class="tag-suggestions" aria-label="{{T "history.tags.suggestions"}}" hidden></div>
+          </form>
+          <p id="editTagStatus" class="tag-status" role="status">{{T "history.tags.limit"}}</p>
+          <div id="editTagsResults" class="tag-results"></div>
+        </div>
+      </div>
+    </dialog>
 
     <div class="history-results">
       <div class="list-meta">

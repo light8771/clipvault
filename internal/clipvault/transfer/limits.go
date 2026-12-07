@@ -1,22 +1,33 @@
 package transfer
 
 import (
+	"errors"
 	"fmt"
 	"io"
 )
 
 // MaxJSONBytes bounds the complete JSON document before any ZIP, gzip or
-// encryption layer. Every JSON producer and consumer uses the same limit.
-const MaxJSONBytes = 500 << 20
+// encryption layer. Individual producers may use a smaller limit.
+const MaxJSONMiB = 500
+const MaxJSONBytes = MaxJSONMiB << 20
 
-var ErrJSONTooLarge = fmt.Errorf("JSON payload exceeds %d bytes (500 MiB)", MaxJSONBytes)
+var ErrJSONTooLarge = errors.New("JSON payload exceeds size limit")
 
-func NewJSONWriter(dst io.Writer) io.Writer {
-	return &sizeLimitWriter{dst: dst, remaining: MaxJSONBytes, limitErr: ErrJSONTooLarge}
+type jsonSizeLimitError int
+
+func (e jsonSizeLimitError) Error() string {
+	return fmt.Sprintf("JSON payload exceeds %d bytes (%d MiB)", int(e), int(e)>>20)
+}
+
+func (e jsonSizeLimitError) Unwrap() error { return ErrJSONTooLarge }
+
+func NewJSONWriter(dst io.Writer, maxBytes int) io.Writer {
+	maxBytes = min(maxBytes, MaxJSONBytes)
+	return &sizeLimitWriter{dst: dst, remaining: int64(maxBytes), limitErr: jsonSizeLimitError(maxBytes)}
 }
 
 func NewJSONReader(src io.Reader) io.Reader {
-	return &sizeLimitReader{src: src, remaining: MaxJSONBytes, limitErr: ErrJSONTooLarge}
+	return &sizeLimitReader{src: src, remaining: MaxJSONBytes, limitErr: jsonSizeLimitError(MaxJSONBytes)}
 }
 
 type sizeLimitWriter struct {

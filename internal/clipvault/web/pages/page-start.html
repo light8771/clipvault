@@ -29,6 +29,9 @@
   <link rel="stylesheet" href="/utilities.css">
   <link rel="stylesheet" href="/theme-boot.css">
   <link rel="stylesheet" href="/ocr.css">
+  {{if or (eq .Name "history") (eq .Menu "tags")}}
+  <link rel="stylesheet" href="/history-tags.css">
+  {{end}}
 </head>
 <body>
   <div class="background-media-layer hidden" id="backgroundMediaLayer" aria-hidden="true">

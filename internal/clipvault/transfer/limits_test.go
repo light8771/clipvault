@@ -39,7 +39,7 @@ func TestSizeLimitWriterCountsAcrossWrites(t *testing.T) {
 // Exercise the public wrappers at the real limit without allocating the
 // complete document. Both sides must accept exactly the same number of bytes.
 func TestJSONLimitsAgree(t *testing.T) {
-	w := NewJSONWriter(io.Discard)
+	w := NewJSONWriter(io.Discard, MaxJSONBytes)
 	block := make([]byte, 1<<20)
 	for remaining := int64(MaxJSONBytes); remaining > 0; {
 		n, err := w.Write(block[:min(int64(len(block)), remaining)])

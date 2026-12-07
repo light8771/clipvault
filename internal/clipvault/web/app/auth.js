@@ -29,7 +29,11 @@ export function registerAuth() {
   function setSecondaryAuth(authorized) {
     const revoked = app.authState.secondaryAuthed && !authorized;
     app.authState.secondaryAuthed = authorized;
-    if (revoked) app.invalidateSourceExes?.();
+    if (revoked) {
+      app.invalidateSourceExes?.();
+      app.clearTagViews?.();
+      app.clearManagedTags?.();
+    }
     app.appStore.update({ secondaryAuthenticated: authorized });
   }
   async function readSessionStatus() {
@@ -66,6 +70,8 @@ export function registerAuth() {
     app.authState.authenticated = false;
     app.appStore.update({ authenticated: false });
     app.expireSecondaryAuth();
+    app.clearTagViews?.();
+    app.clearManagedTags?.();
     app.clearHistoryContent?.();
     app.LOCK_OVERLAY.classList.add('show');
     app.LOCK_INPUT.value = '';

@@ -18,7 +18,7 @@
 
 授权、公钥注入和开发数据目录见下文。**运行 `dev-run.ps1` 前，必须把 `CLIPVAULT_DATA_DIR` 显式设为新建的独立测试目录**，否则脚本会向实际用户数据目录写入开发授权凭据。优先用隔离 Web 预览进行界面开发。
 
-许可证与署名见 [LICENSE](LICENSE)、[NOTICE](NOTICE)：开放全部自有源码和文档，包括授权检查及签发工具；允许依许可证修改、自行构建及商业再分发。官方可提供收费二进制、签发和支持服务，不能额外限制源码许可权利。第三方保留各自许可，见 [第三方声明](THIRD_PARTY_NOTICES.md)。安全联系方式暂为 `foobar` 占位；开发变化见 [变更记录](CHANGELOG.md)。图片 OCR、修订复制及识别文字搜索已加入当前源码；真实百炼质量与原生跨应用验收尚未完成，见 [图片识别说明](docs/image-recognition.md)。单条语义标签仍为 [待办](TODO.md)。
+许可证与署名见 [LICENSE](LICENSE)、[NOTICE](NOTICE)：开放全部自有源码和文档，包括授权检查及签发工具；允许依许可证修改、自行构建及商业再分发。官方可提供收费二进制、签发和支持服务，不能额外限制源码许可权利。第三方保留各自许可，见 [第三方声明](THIRD_PARTY_NOTICES.md)。安全联系方式暂为 `foobar` 占位；开发变化见 [变更记录](CHANGELOG.md)。图片 OCR、修订复制及识别文字搜索已加入当前源码；真实百炼质量与原生跨应用验收尚未完成，见 [图片识别说明](docs/image-recognition.md)。
 
 图片识别入口：设置 → 图片识别。支持百炼（默认 `qwen3.8-flash`）、通用视觉接口、本机 Ollama 与 Umi-OCR；新建或修改连接时可先用内置图片测试，再保存。历史图片卡片点击“识别文字”即使用默认连接识别；也可开启默认关闭的自动识别开关，云端自动上传需单独授权，搜索不会上传图片；修订保存后参与本地文字搜索。支持 PNG/JPEG，限 20 MiB、1600 万像素，GIF 和长图分段暂不支持。多连接扩展无需重建历史数据库，配置与适配边界见 [图片识别连接](docs/image-recognition.md)。
 
@@ -26,7 +26,7 @@
 
 - **源码构建后为什么不能录制？** 默认公钥为空，处于 `unconfigured` 状态。遵循开发签发流程，不要删除授权检查或使用生产私钥。
 - **怎样备份和换机？** 使用当前版本导出及强密码加密包，保留恢复密码并在副本验证恢复；不能只复制依赖原 Windows 用户 DPAPI 的密钥文件。
-- **旧数据为什么打不开？** 只接受 schema v14、JSON/加密导出 v11、XLSX v10；没有兼容/迁移逻辑，不要删除唯一一份旧数据。
+- **旧数据为什么打不开？** 只接受 schema v15、JSON/加密导出 v12、XLSX v11；没有兼容/迁移逻辑，不要删除唯一一份旧数据。
 - **删除程序能清除历史吗？** 不能。退出后单独管理数据、备份、缓存及邮件副本；不要将这些目录加入 Git。
 
 ClipVault 是一个用 Go 编写的 Windows 剪贴板管理工具。后台托盘运行，将可用正文与无正文采集事件分开记录，所有历史写入**加密的 DuckDB 数据库**，并提供内置 Web 搜索与配置界面。数据库密钥通过 Windows DPAPI 保护，支持恢复密码备份与跨设备恢复。
@@ -46,7 +46,7 @@ ClipVault 是一个用 Go 编写的 Windows 剪贴板管理工具。后台托盘
 - **恢复密码**：首次启动必须设置（至少 12 个字符），用于备份数据库密钥；DPAPI 失效时（换电脑、重装系统）可恢复数据
 - **锁屏密码 & 二次密码**：锁屏密码可选（首启门禁引导设置，可留空跳过）；二次密码首次启动必须设置且只能修改。两者均为 8–1024 个字符且首尾不能有空格
 - **加密导出包**：支持 `.cvexport` 加密格式，用密码加密导出数据，安全传输或备份
-- **定时备份**：目录与邮件备份**仅支持加密导出**——备份文件恒为 `.cvexport` 加密容器（JSON/Excel 内容格式先打进 zip 再整体加密），任何格式都必须设置加密密码；SMTP 强制 TLS
+- **定时备份**：目录与邮件备份均生成 `.cvexport` 加密备份，须设置备份密码；SMTP 强制 TLS。目录备份超出单文件上限时，自动将分片保存到同一个子目录，按文件名顺序逐份导入即可恢复。
 - **精确历史清理**：支持全部清理或按秒级时间范围清理，删除前可预览命中条数，预览与删除严格共用同一条件；可选保留收藏记录
 - **分组管理**：自定义分组对剪贴板记录分类，支持嵌套
 - **便携模式**：exe 同目录放置 `portable.flag` 普通文件即可切换为便携模式，数据存放在 exe 目录下
@@ -68,6 +68,7 @@ ClipVault 是一个用 Go 编写的 Windows 剪贴板管理工具。后台托盘
 | 关键词高亮 | 命中文本用橙色 `<mark>` 标注 |
 | 类型过滤 | 按 `文本` / `图片` / `视频` / `压缩包` / `Office` / `其他文件` 分类筛选，也可单独查看采集事件 |
 | 收藏筛选 | 点击「收藏」chip，只显示已星标条目 |
+| 记录标签 | 从卡片编辑标签，每个最多 50 字符。点击标签按 ID 筛选，或从「标签」入口查找名称并选择候选。标签随备份恢复 |
 | 日期范围筛选 | 按设置中的系统/IANA 时区选择起止日期过滤历史记录（结束日包含全天） |
 | 采集事件展示 | 以稳定事件代码展示剪贴板清空、读取时被覆盖、特殊格式、数据未就绪、剪贴板占用、解码失败和大小超限；相同短时事件合并显示出现次数，原始事件仍完整保留 |
 | 剪贴板图片 | 托管图片内联缩略图，点击查看大图 |
@@ -360,6 +361,8 @@ New-Item -ItemType File "portable.flag"
 | `POST /api/v1/backup/email` | POST | 二次 + CSRF | 异步启动一次邮件备份（`?forceFull=1` 强制全量） |
 | `POST /api/v1/backup/email-test` | POST | 二次 + CSRF | 发送测试邮件 |
 | `/api/v1/groups` | GET/POST/PUT/DELETE | 锁屏；变更请求需 CSRF | 列出、创建、更新和删除分组 |
+| `/api/v1/tags` | GET | 锁屏 | 按名称查找标签，显式设置 `fuzzy=1` 时按名称模糊匹配 |
+| `/api/v1/items/tags` | GET/PATCH | 锁屏；敏感记录需二次认证；变更请求需 CSRF | 读取和编辑单条记录的标签 |
 | `GET /api/v1/logs/config-changes` | GET | 锁屏 | 分页查看系统设置修改记录（含新旧值，最多保留 1000 次） |
 | `DELETE /api/v1/logs/config-changes` | DELETE | 二次 + CSRF | 清空设置修改记录 |
 | `GET /api/v1/logs/searches` | GET | 锁屏 | 分页查看剪贴板搜索历史（最多保留 1000 条） |
@@ -367,7 +370,7 @@ New-Item -ItemType File "portable.flag"
 
 数据接口与 MCP 服务的管理端点（`/api/v1/data-api/*` 与 `/api/v1/mcp/*`，各 10 条）见下方「数据接口」与「MCP 只读服务」章节。
 
-导出范围统一使用 `full`、半开时间区间 `range`（`[from,to)`）或带正整数 `sinceId` 的 `incremental`；Web 页面输入的日期会按 `search.timeZone` 转换为 RFC 3339 时刻后再交给存储层。Excel 工作簿使用固定的 `Manifest`、`Records`、`Groups`、`ItemGroups`、`SensitiveRules`、`Assets`、`TextChunks` 七个工作表；托管 PNG 以独立二进制条目存在 XLSX 包内，`Assets` 记录条目、长度和哈希的强绑定。超长单元格以引用标记指向 `TextChunks`，分段保留完整文本（包括中文、换行和 emoji），导入时严格检查分段顺序、数量与目标单元格并还原。`Manifest` 固定声明 `ClipVault` 和当前 XLSX 协议版本 8（JSON / cvexport 协议版本不变），其余工作表完整保存正文/事件判别类型、内容哈希或事件代码与指纹、采集阶段与格式集合、来源程序名/路径/窗口标题/归因方式、敏感标记、分组及父子层级、记录分组关系和敏感规则。JSON / cvexport 的 `assets` 字段同样完整携带图片字节。导入只接受当前协议版本，且不包含密码、恢复密钥、SMTP 凭据等秘密配置。
+导出范围统一使用 `full`、半开时间区间 `range`（`[from,to)`）或带正整数 `sinceId` 的 `incremental`；Web 页面输入的日期会按 `search.timeZone` 转换为 RFC 3339 时刻后再交给存储层。Excel 工作簿使用固定的 `Manifest`、`Records`、`Groups`、`ItemGroups`、`SensitiveRules`、`Assets`、`TextChunks` 七个工作表；托管 PNG 以独立二进制条目存在 XLSX 包内，`Assets` 记录条目、长度和哈希的强绑定。超长单元格以引用标记指向 `TextChunks`，分段保留完整文本（包括中文、换行和 emoji），导入时严格检查分段顺序、数量与目标单元格并还原。`Manifest` 固定声明 `ClipVault` 和当前 XLSX 协议版本 11，其余工作表完整保存正文/事件判别类型、内容哈希或事件代码与指纹、采集阶段与格式集合、来源程序名/路径/窗口标题/归因方式、敏感标记、分组及父子层级、记录分组关系、记录标签和敏感规则。JSON / cvexport 的 `assets` 字段同样完整携带图片字节。导入只接受当前协议版本，且不包含密码、恢复密钥、SMTP 凭据等秘密配置。
 
 所有 API 成功响应使用 `{ "data": ... }`，错误统一使用 `{ "error": { "code": "...", "message": "..." } }`。所有 `POST`、`PUT`、`PATCH` 和 `DELETE` 请求均必须携带 `GET /api/v1/session/csrf` 返回的 `X-ClipVault-CSRF` 请求头；浏览器发起的变更请求还必须保持同源。上表的认证列表示在此基础上还需要的锁屏或二次认证。
 
@@ -384,9 +387,10 @@ New-Item -ItemType File "portable.flag"
 | `date_from` | 起始日期（`YYYY-MM-DD`，含） |
 | `date_to` | 结束日期（`YYYY-MM-DD`，含） |
 | `group_id` | 按正整数分组 ID 筛选 |
+| `tag_id` | 按正整数标签 ID 精确筛选，与其他筛选条件叠加 |
 | `source_exe` | 按来源程序名精确筛选；可重复，最多 50 个 |
 
-`/api/v1/items/sensitive` 使用相同的分页、收藏、类型、日期、分组和来源筛选参数，但只查询正文。格式错误或越界的数字参数会返回 HTTP 400，不会静默退化为默认查询。加密导入导出推荐通过内置 Web 页面操作。密码和二次认证 token 不接受 URL 查询参数，避免进入浏览器历史和日志。当前 JSON/加密包内容协议为 export v11（XLSX 为 v10），加密容器为 `.cvexport` v2（魔数 `CVEXP003`），只接受当前版本并严格校验 KDF、封装长度和解压上限。
+`/api/v1/items/sensitive` 使用相同的分页、收藏、类型、日期、分组、标签和来源筛选参数，但只查询正文。格式错误或越界的数字参数会返回 HTTP 400，不会静默退化为默认查询。加密导入导出推荐通过内置 Web 页面操作。密码和二次认证 token 不接受 URL 查询参数，避免进入浏览器历史和日志。当前 JSON/加密包内容协议为 export v12（XLSX 为 v11），加密容器为 `.cvexport` v2（魔数 `CVEXP003`），只接受当前版本并严格校验 KDF、封装长度和解压上限。
 
 ## 数据接口（Data API）
 
@@ -504,7 +508,7 @@ AI 客户端接入示例（Claude Desktop 等 MCP 客户端）：
 
 
 
-配置存储在 DuckDB schema v14 的 `settings` 表中，通过 Web 设置页面修改，也可通过 `PUT /api/v1/config` 接口写入。`PUT` 接收完整配置对象，拒绝缺失字段、未知字段、多余 JSON 值、错误版本和越界值；程序化调用必须先获取当前配置再整体回写，并将 GET 响应头 `X-ClipVault-Config-Version` 原样放入 PUT 请求头。版本缺失或配置已被其他操作修改时返回 `409 config_conflict`，不会写入；调用方应重新读取配置并核对修改，不能直接重试旧请求。成功的 PUT 返回最新配置及版本响应头。Logo、图标和背景文件元数据由独立接口管理，不影响可编辑配置版本。下方 JSON 只是核心字段说明摘录，不是可直接提交的完整 `PUT` 请求体。
+配置存储在 DuckDB schema v15 的 `settings` 表中，通过 Web 设置页面修改，也可通过 `PUT /api/v1/config` 接口写入。`PUT` 接收完整配置对象，拒绝缺失字段、未知字段、多余 JSON 值、错误版本和越界值；程序化调用必须先获取当前配置再整体回写，并将 GET 响应头 `X-ClipVault-Config-Version` 原样放入 PUT 请求头。版本缺失或配置已被其他操作修改时返回 `409 config_conflict`，不会写入；调用方应重新读取配置并核对修改，不能直接重试旧请求。成功的 PUT 返回最新配置及版本响应头。Logo、图标和背景文件元数据由独立接口管理，不影响可编辑配置版本。下方 JSON 只是核心字段说明摘录，不是可直接提交的完整 `PUT` 请求体。
 
 ```json
 {
@@ -542,9 +546,10 @@ AI 客户端接入示例（Claude Desktop 等 MCP 客户端）：
       "runOnStartup": false,
       "interval": 24,
       "dir": "",
-      "format": "cvexport",
+      "maxPartMiB": 500,
       "password": "",
-      "scope": { "mode": "full" }
+      "scope": { "mode": "full", "from": "", "to": "" },
+      "fullFallbackDays": 7
     },
     "emailBackup": {
       "enabled": false,
@@ -596,7 +601,7 @@ AI 客户端接入示例（Claude Desktop 等 MCP 客户端）：
 | `backup.dirBackup.runOnStartup` | 应用服务启动后是否自动执行一次目录备份 |
 | `backup.dirBackup.interval` | 目录备份间隔（小时） |
 | `backup.dirBackup.dir` | 备份文件保存目录 |
-| `backup.dirBackup.format` | 备份内容格式：`json` / `xlsx` / `cvexport`。**备份文件恒为 `.cvexport` 加密容器**：json/xlsx 的明文内容先打进 zip 再整体加密，任何格式都必须设置加密密码 |
+| `backup.dirBackup.maxPartMiB` | 单个 `.cvexport` 分片压缩、加密前的 JSON 大小上限，1–500 MiB，默认 500 |
 | `backup.dirBackup.password` | 备份加密密码（**任何格式都必填**，仅支持加密导出） |
 | `backup.dirBackup.scope` | 备份范围对象 `{mode, from, to, sinceId}`：`mode` 为 `full` / `incremental`（配 `sinceId`）/ `range`（配 `from`/`to`，半开区间 `[from,to)`，按 `search.timeZone` 解析） |
 | `backup.dirBackup.fullFallbackDays` | 增量备份时，距上次全量超过该天数自动做一次全量兜底（0–365，默认 7，0=不自动兜底），防止已删除记录永远无法找回 |
@@ -641,8 +646,8 @@ clipboard_ext/
 ├── internal/clipvault/         # 核心逻辑（适配层）
 │   ├── domain/                 # 业务模型唯一定义（记录/分组/搜索/清理、事件状态常量）
 │   ├── application/            # 运行时状态等应用层
-│   ├── storage/duckdb/         # schema v14（正文/事件、复合内容、二级类型及外部只读令牌/审计表）
-│   ├── transfer/               # 导入导出范围契约（JSON/加密 v11，XLSX v10）
+│   ├── storage/duckdb/         # schema v15（正文/事件、复合内容、二级类型及外部只读令牌/审计表）
+│   ├── transfer/               # 导入导出范围契约（JSON/加密 v12，XLSX v11）
 │   ├── backup/                 # 增量备份策略（纯逻辑）
 │   ├── security/               # 密码散列与 DPAPI
 │   ├── transport/httpui/       # JSON envelope 与严格解码

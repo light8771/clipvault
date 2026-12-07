@@ -350,6 +350,8 @@ func validateStagedLinks(staged *stagedJSONImport) error {
 }
 
 func (s *Store) commitStagedJSONImport(ctx context.Context, staged *stagedJSONImport) error {
+	s.tagWriteMu.Lock()
+	defer s.tagWriteMu.Unlock()
 	prepared, err := s.prepareStagedAssets(staged.imageItems, staged.assets)
 	if err != nil {
 		return fmt.Errorf("prepare managed image assets: %w", err)
@@ -552,7 +554,10 @@ func insertItemBatchTx(ctx context.Context, tx *sql.Tx, batch []StoredItem, idMa
 	if index != len(batch) {
 		return fmt.Errorf("imported %d ids for batch of %d items", index, len(batch))
 	}
-	return nil
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	return importItemTags(ctx, tx, batch, idMap)
 }
 
 func importStagedLinksTx(ctx context.Context, tx *sql.Tx, staged *stagedJSONImport, itemIDs, groupIDs map[int64]int64) error {

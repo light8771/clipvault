@@ -1,10 +1,10 @@
 package duckdb
 
-const SchemaVersion = "14"
+const SchemaVersion = "15"
 
 // SchemaIdentity pins the current schema. Content types are a derived search
 // projection generated uniformly for captures and imports. Other schemas are rejected.
-const SchemaIdentity = "clipvault.duckdb.v14.image-ocr"
+const SchemaIdentity = "clipvault.duckdb.v15.item-tags"
 
 var SchemaStatements = []string{
 	`CREATE SEQUENCE seq_ocr_revision START 1`,
@@ -76,6 +76,12 @@ var SchemaStatements = []string{
 	`CREATE INDEX idx_groups_parent ON groups(parent_id)`,
 	`CREATE TABLE item_groups (item_id BIGINT NOT NULL, group_id BIGINT NOT NULL, PRIMARY KEY (item_id, group_id))`,
 	`CREATE INDEX idx_item_groups_group ON item_groups(group_id)`,
+	`CREATE SEQUENCE seq_tags START 1`,
+	`CREATE SEQUENCE seq_tag_revision START 1`,
+	`CREATE TABLE tags (id BIGINT PRIMARY KEY DEFAULT nextval('seq_tags'), name VARCHAR NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 50))`,
+	`CREATE TABLE item_tags (item_id BIGINT NOT NULL, tag_id BIGINT NOT NULL, PRIMARY KEY (item_id, tag_id))`,
+	`CREATE INDEX idx_item_tags_item ON item_tags(item_id)`,
+	`CREATE INDEX idx_item_tags_tag ON item_tags(tag_id)`,
 	`CREATE SEQUENCE seq_backup_history START 1`,
 	`CREATE TABLE backup_history (id BIGINT PRIMARY KEY DEFAULT nextval('seq_backup_history'), created_at BIGINT NOT NULL, kind VARCHAR NOT NULL, trigger VARCHAR NOT NULL, mode VARCHAR NOT NULL, ok BOOLEAN NOT NULL, error VARCHAR NOT NULL DEFAULT '', target VARCHAR NOT NULL DEFAULT '', format VARCHAR NOT NULL DEFAULT '', parts BIGINT NOT NULL DEFAULT 0, items BIGINT NOT NULL DEFAULT 0)`,
 	`CREATE INDEX idx_backup_history_created_at ON backup_history(created_at DESC)`,

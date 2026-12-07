@@ -34,6 +34,7 @@ export function registerHistoryLocate() {
       app.Q.value = '';
       app.currentKind = '';
       app.currentGroupID = 0;
+      app.clearTagFilter?.();
       app.currentSourceExes = [];
       app.filterDateFrom = '';
       app.filterDateTo = '';

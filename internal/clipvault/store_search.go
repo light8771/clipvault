@@ -175,12 +175,16 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]StoredItem, i
 	if opts.SensitiveOnly {
 		conds = append(conds, "sensitive = true")
 	}
-	if !opts.IncludeSensitive && !opts.IncludeSensitivePlaceholders {
+	if !opts.IncludeSensitive && (!opts.IncludeSensitivePlaceholders || opts.TagID > 0) {
 		conds = append(conds, "sensitive = false")
 	}
 	if opts.GroupID > 0 {
 		conds = append(conds, "id IN (SELECT item_id FROM item_groups WHERE group_id = ?)")
 		args = append(args, opts.GroupID)
+	}
+	if opts.TagID > 0 {
+		conds = append(conds, "id IN (SELECT item_id FROM item_tags WHERE tag_id = ?)")
+		args = append(args, opts.TagID)
 	}
 
 	where := ""
@@ -394,6 +398,8 @@ func (s *Store) Star(ctx context.Context, id int64, starred bool) error {
 // SetSensitive 手动标记/取消标记敏感。手动标记与录制时按敏感规则自动
 // 判定写在同一列：规则只在采集时生效，之后 sensitive 完全由用户控制。
 func (s *Store) SetSensitive(ctx context.Context, id int64, sensitive bool) error {
+	s.tagWriteMu.Lock()
+	defer s.tagWriteMu.Unlock()
 	result, err := s.db.ExecContext(ctx, `UPDATE clipboard_items SET sensitive = ? WHERE id = ? AND record_type = ?`,
 		sensitive, id, domain.HistoryRecordContent)
 	if err != nil {
@@ -410,6 +416,8 @@ func (s *Store) SetSensitive(ctx context.Context, id int64, sensitive bool) erro
 }
 
 func (s *Store) Delete(ctx context.Context, id int64) error {
+	s.tagWriteMu.Lock()
+	defer s.tagWriteMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -432,6 +440,9 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 	}
 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM item_groups WHERE item_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE item_id = ?`, id); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM clipboard_items WHERE id = ?`, id)

@@ -6,11 +6,11 @@ import (
 )
 
 func TestSchemaCompositeContentAndCaptureEvents(t *testing.T) {
-	if SchemaVersion != "14" {
-		t.Fatalf("SchemaVersion = %q, want 14", SchemaVersion)
+	if SchemaVersion != "15" {
+		t.Fatalf("SchemaVersion = %q, want 15", SchemaVersion)
 	}
-	if SchemaIdentity != "clipvault.duckdb.v14.image-ocr" {
-		t.Fatalf("SchemaIdentity = %q, want clipvault.duckdb.v14.image-ocr", SchemaIdentity)
+	if SchemaIdentity != "clipvault.duckdb.v15.item-tags" {
+		t.Fatalf("SchemaIdentity = %q, want clipvault.duckdb.v15.item-tags", SchemaIdentity)
 	}
 	schema := strings.Join(SchemaStatements, "\n")
 	for _, fragment := range []string{

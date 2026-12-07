@@ -90,7 +90,7 @@ func (s *SearchServer) Start() (string, error) {
 	mux.HandleFunc("GET /favicon.ico", s.handleBrandFavicon)
 	mux.HandleFunc("GET /brand/logo", s.handleBrandLogo)
 	mux.HandleFunc("GET /background/media", s.handleBackgroundMedia)
-	for _, asset := range []string{"/ocr.css", "/tokens.css", "/history.css", "/composite.css", "/settings.css", "/settings-data-api.css", "/settings-mcp.css", "/modals.css", "/responsive.css", "/components.css", "/security.css", "/groups.css", "/mobile.css", "/source-apps.css", "/utilities.css", "/logs.css", "/language.css"} {
+	for _, asset := range []string{"/ocr.css", "/tokens.css", "/history.css", "/history-tags.css", "/composite.css", "/settings.css", "/settings-data-api.css", "/settings-mcp.css", "/modals.css", "/responsive.css", "/components.css", "/security.css", "/groups.css", "/mobile.css", "/source-apps.css", "/utilities.css", "/logs.css", "/language.css"} {
 		mux.HandleFunc("GET "+asset, s.handleStatic)
 	}
 	mux.HandleFunc("GET /theme-boot.css", s.handleThemeBootCSS)
@@ -166,6 +166,12 @@ func (s *SearchServer) Start() (string, error) {
 	api("GET /api/v1/files/hash", s.requireAuth(s.handleFileHash))
 
 	api("GET /api/v1/groups", s.requireAuth(s.handleGroupsList))
+	api("GET /api/v1/tags", s.requireAuth(s.handleFindTags))
+	api("GET /api/v1/tags/manage", s.requireSecondary(s.handleListManagedTags))
+	api("PATCH /api/v1/tags/manage", s.requireSecondary(s.handleChangeManagedTag))
+	api("DELETE /api/v1/tags/manage", s.requireSecondary(s.handleChangeManagedTag))
+	api("GET /api/v1/items/tags", s.requireAuth(s.handleItemTags))
+	api("PATCH /api/v1/items/tags", s.requireAuth(s.handleChangeItemTag))
 	api("POST /api/v1/groups", s.requireAuth(s.handleGroupsCreate))
 	api("PUT /api/v1/groups", s.requireAuth(s.handleGroupsUpdate))
 	api("DELETE /api/v1/groups", s.requireAuth(s.handleGroupsDelete))

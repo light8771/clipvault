@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 func TestEncryptedBackupAllowsForegroundReadsAndRecording(t *testing.T) {
@@ -48,7 +50,7 @@ func TestEncryptedBackupAllowsForegroundReadsAndRecording(t *testing.T) {
 		backup := &BackupService{store: source}
 		_, exportErr := backup.withBackupRows(scope, func(snapshot *exportSnapshot, _ int) error {
 			var err error
-			maxID, err = snapshot.exportBackupTo(writer, password, scope)
+			maxID, err = snapshot.exportBackupTo(writer, password, scope, transfer.MaxJSONBytes)
 			return err
 		})
 		_ = writer.CloseWithError(exportErr)

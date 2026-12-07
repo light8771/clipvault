@@ -254,6 +254,7 @@ var configFieldLabels = map[string]string{
 	"backup.dirBackup.scope.from":         "config_field.dir_backup_scope_from",
 	"backup.dirBackup.scope.to":           "config_field.dir_backup_scope_to",
 	"backup.dirBackup.fullFallbackDays":   "config_field.dir_backup_fallback_days",
+	"backup.dirBackup.maxPartMiB":         "backup.dir_part_size",
 	"backup.emailBackup.enabled":          "config_field.email_backup_enabled",
 	"backup.emailBackup.runOnStartup":     "config_field.email_backup_run_on_startup",
 	"backup.emailBackup.interval":         "config_field.email_backup_interval",

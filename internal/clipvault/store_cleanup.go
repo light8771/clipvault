@@ -64,6 +64,8 @@ func (s *Store) PreviewCleanup(ctx context.Context, opts CleanupOptions) (int64,
 // Cleanup 按给定条件删除记录（同事务清理 item_groups 关联）。
 // PreserveStarred=true 时收藏记录保留（其分组关联也保留）。
 func (s *Store) Cleanup(ctx context.Context, opts CleanupOptions) (int64, error) {
+	s.tagWriteMu.Lock()
+	defer s.tagWriteMu.Unlock()
 	if err := validateCleanupOptions(opts); err != nil {
 		return 0, err
 	}
@@ -101,6 +103,10 @@ func (s *Store) Cleanup(ctx context.Context, opts CleanupOptions) (int64, error)
 	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM item_groups WHERE item_id IN (SELECT id FROM clipboard_items`+where+`)`, args...); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM item_tags WHERE item_id IN (SELECT id FROM clipboard_items`+where+`)`, args...); err != nil {
 		return 0, err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM clipboard_items`+where, args...)

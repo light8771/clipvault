@@ -156,6 +156,7 @@ type ClipboardItem struct {
 }
 
 type StoredItem struct {
+	Tags                 []ItemTag
 	OCR                  []ImageOCR
 	Content              *CompositeContent
 	ID                   int64
@@ -191,6 +192,7 @@ type StoredItem struct {
 // are structural API concepts instead of being inferred from pseudo-formats.
 func (item StoredItem) MarshalJSON() ([]byte, error) {
 	type dto struct {
+		Tags                 []ItemTag              `json:"tags,omitempty"`
 		OCR                  []ImageOCR             `json:"ocr,omitempty"`
 		Content              *CompositeContent      `json:"content,omitempty"`
 		Kinds                []string               `json:"kinds"`
@@ -251,7 +253,7 @@ func (item StoredItem) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(dto{
-		OCR: item.OCR, Content: item.Content, Kinds: item.ContentKinds(),
+		Tags: item.Tags, OCR: item.OCR, Content: item.Content, Kinds: item.ContentKinds(),
 		ID: item.ID, CreatedAt: item.CreatedAt, RecordType: item.RecordType,
 		Kind: item.Kind, Format: item.Format, Text: text, ByteLen: item.ByteLen,
 		CharLen: item.CharLen, ContentSHA256: item.ContentSHA256,
@@ -262,6 +264,7 @@ func (item StoredItem) MarshalJSON() ([]byte, error) {
 
 func (item *StoredItem) UnmarshalJSON(data []byte) error {
 	type dto struct {
+		Tags                 []ItemTag              `json:"tags,omitempty"`
 		OCR                  []ImageOCR             `json:"ocr,omitempty"`
 		Content              *CompositeContent      `json:"content"`
 		Kinds                []string               `json:"kinds"`
@@ -315,7 +318,7 @@ func (item *StoredItem) UnmarshalJSON(data []byte) error {
 		return errors.New("invalid history record type")
 	}
 	*item = StoredItem{
-		OCR: decoded.OCR, Content: decoded.Content,
+		Tags: decoded.Tags, OCR: decoded.OCR, Content: decoded.Content,
 		ID: decoded.ID, CreatedAt: decoded.CreatedAt, RecordType: decoded.RecordType,
 		Kind: decoded.Kind, Format: decoded.Format, ByteLen: decoded.ByteLen, CharLen: decoded.CharLen,
 		ContentSHA256: decoded.ContentSHA256, ConsecutiveDuplicate: *decoded.ConsecutiveDuplicate,
@@ -363,6 +366,7 @@ type SearchOptions struct {
 	SensitiveOnly             bool
 	IncludeSensitive          bool // Caller may read sensitive content and duplicate relationships.
 	GroupID                   int64
+	TagID                     int64
 	SkipTotal                 bool
 	RestrictToLatestN         int
 	SourceExeNames            []string
@@ -391,4 +395,9 @@ type StoredGroup struct {
 	Name      string    `json:"name"`
 	ParentID  int64     `json:"parentId"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+type ItemTag struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }

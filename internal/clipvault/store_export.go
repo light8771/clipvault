@@ -113,7 +113,7 @@ func (s *Store) StreamExport(ctx context.Context, scope ExportScope, w io.Writer
 	var lastID int64
 	err := s.withExportSnapshot(ctx, s.db, func(snapshot *exportSnapshot) error {
 		var err error
-		lastID, err = snapshot.writeJSON(scope, w)
+		lastID, err = snapshot.writeJSON(scope, w, transfer.MaxJSONBytes)
 		return err
 	})
 	if err != nil {
@@ -158,9 +158,9 @@ func (s *Store) withBackupSnapshot(export func(*exportSnapshot) error) error {
 	return s.withExportSnapshot(context.Background(), s.backupDB, export)
 }
 
-func (snapshot *exportSnapshot) writeJSON(scope ExportScope, w io.Writer) (int64, error) {
+func (snapshot *exportSnapshot) writeJSON(scope ExportScope, w io.Writer, maxJSONBytes int) (int64, error) {
 	ctx, tx := snapshot.ctx, snapshot.tx
-	w = transfer.NewJSONWriter(w)
+	w = transfer.NewJSONWriter(w, maxJSONBytes)
 	if err := validateExportScope(scope); err != nil {
 		return 0, err
 	}
@@ -202,7 +202,7 @@ func (snapshot *exportSnapshot) writeJSON(scope ExportScope, w io.Writer) (int64
 	var assetFiles []exportAssetFile
 	for rows.Next() {
 		var item StoredItem
-		if err := scanStoredItem(rows, &item); err != nil {
+		if err := scanExportItem(rows, &item); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scan item: %w", err)
 		}
@@ -338,7 +338,7 @@ func (snapshot *exportSnapshot) writeJSON(scope ExportScope, w io.Writer) (int64
 
 // exportItemsQuery builds the clipboard_items SELECT for the given scope.
 func exportItemsQuery(scope ExportScope) (string, []any, error) {
-	base := `SELECT ` + clipboardItemColumns + ` FROM clipboard_items`
+	base := `SELECT ` + clipboardItemColumns + ", " + tagsForItemSQL + ` FROM clipboard_items`
 	where, args, err := exportScopeWhere(scope)
 	if err != nil {
 		return "", nil, err
@@ -373,8 +373,7 @@ func exportLinksQuery(scope ExportScope) (string, []any, error) {
 // clipboard_items, shared by count/boundary/export queries.
 // range 模式的 From/To 是 RFC3339 字符串（导出契约），在此转换为存储层的
 // Unix 毫秒边界；created_at 列为 BIGINT。
-// 除自身过滤条件外，当 MaxID>0 时叠加 keyset 分片窗口 (id > SinceID AND id <= MaxID)，
-// 供邮件分片导出按行数切分使用；非分片调用不传 MaxID，不受影响。
+// 分片可以在原有筛选条件上附加 ID 下界、上界，或者同时指定两者。
 func exportScopeWhere(scope ExportScope) (string, []any, error) {
 	var where string
 	var args []any
@@ -393,22 +392,22 @@ func exportScopeWhere(scope ExportScope) (string, []any, error) {
 	case "incremental":
 		where = ` WHERE id > ?`
 		args = []any{scope.SinceID}
-	default:
-		where = ""
+	}
+	if scope.Mode != "incremental" && scope.SinceID > 0 {
+		if where == "" {
+			where = ` WHERE id > ?`
+		} else {
+			where += ` AND id > ?`
+		}
+		args = append(args, scope.SinceID)
 	}
 	if scope.MaxID > 0 {
-		if scope.Mode == "incremental" {
-
-			where += ` AND id <= ?`
-			args = append(args, scope.MaxID)
+		if where == "" {
+			where = ` WHERE id <= ?`
 		} else {
-			if where == "" {
-				where = ` WHERE id > ? AND id <= ?`
-			} else {
-				where += ` AND id > ? AND id <= ?`
-			}
-			args = append(args, scope.SinceID, scope.MaxID)
+			where += ` AND id <= ?`
 		}
+		args = append(args, scope.MaxID)
 	}
 	return where, args, nil
 }
@@ -463,6 +462,7 @@ func nthIDInScopeAfter(ctx context.Context, db storeQueryer, scope ExportScope, 
 // （距 LastFullAt 超过配置天数），不再需要连续增量计数。
 type BackupWatermark struct {
 	OCRRevision int64  `json:"ocrRevision"`
+	TagRevision int64  `json:"tagRevision"`
 	LastItemID  int64  `json:"lastItemId"` // 已备份到的最大记录 id
 	LastSentAt  string `json:"lastSentAt"` // 最近一次成功备份时间（RFC3339）
 	LastFullAt  string `json:"lastFullAt"` // 最近一次全量备份时间（RFC3339）

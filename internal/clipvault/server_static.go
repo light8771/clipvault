@@ -20,11 +20,12 @@ func (s *SearchServer) handleStatic(w http.ResponseWriter, r *http.Request) {
 
 var applicationModuleAssets = []string{
 	"/app/selection-hotkeys.js",
+	"/app/tag-suggestions.js", "/app/settings-tags.js",
 	"/app/image-ocr.js", "/app/ocr-settings.js",
 	"/app/history-files.js",
 	"/app/action-target.js", "/app/actions.js", "/app/app-context.js", "/app/appearance-background.js", "/app/appearance-form.js", "/app/appearance-loader.js", "/app/appearance-media.js", "/app/appearance-theme.js",
 	"/app/auth.js", "/app/cleanup-modal.js", "/app/config-events.js", "/app/config-save.js", "/app/groups.js", "/app/history-bootstrap.js",
-	"/app/composite-content.js", "/app/clipboard-event-details.js", "/app/history-actions.js", "/app/history-layout.js", "/app/history-lifecycle.js", "/app/history-list.js", "/app/history-locate.js", "/app/history-load-error.js", "/app/history-navigation.js", "/app/history-subtypes.js", "/app/history-pagination.js", "/app/license.js",
+	"/app/composite-content.js", "/app/clipboard-event-details.js", "/app/history-actions.js", "/app/history-layout.js", "/app/history-lifecycle.js", "/app/history-list.js", "/app/history-locate.js", "/app/history-load-error.js", "/app/history-navigation.js", "/app/history-subtypes.js", "/app/history-pagination.js", "/app/history-tags.js", "/app/license.js",
 	"/app/modal-controller.js", "/app/notifications.js", "/app/recovery.js", "/app/runtime-state.js", "/app/settings-lifecycle.js", "/app/settings-log-directory.js", "/app/settings-sources.js", "/app/settings-storage.js",
 	"/app/source-data.js", "/app/text-utils.js", "/app/transfer.js", "/app/transfer-request.js",
 	"/app/logs.js", "/app/groups-page.js", "/app/settings-navigation.js", "/app/settings-system.js", "/app/settings-bootstrap.js",
@@ -166,6 +167,15 @@ var applicationPageDefinitions = []applicationPage{
 		Menu:      "groups",
 		Bootstrap: "/app/settings-bootstrap.js",
 		Parts:     settingsPageParts("web/pages/page-groups.html"),
+	},
+	{
+		Path:             "/settings/tags",
+		Name:             "settings",
+		TitleKey:         "tags.manage.title",
+		Menu:             "tags",
+		Bootstrap:        "/app/settings-bootstrap.js",
+		RequireSecondary: true,
+		Parts:            settingsPageParts("web/pages/settings-tags.html"),
 	},
 	{
 		Path:             "/data-api",

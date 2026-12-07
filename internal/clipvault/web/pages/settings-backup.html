@@ -83,6 +83,13 @@
             </div>
             <input type="number" id="cfg-dirBackupFullFallbackDays" class="field-input field-input-sm" min="0" max="365" step="1" placeholder="7">
           </div>
+          <div class="field-row">
+            <div class="field-info">
+              <label class="field-label" for="cfg-dirBackupMaxPartMiB">{{T "backup.dir_part_size"}}</label>
+              <p class="field-hint" id="cfg-dirBackupMaxPartMiBHint">{{T "backup.dir_part_size_hint"}}</p>
+            </div>
+            <input type="number" id="cfg-dirBackupMaxPartMiB" class="field-input field-input-sm" min="1" max="{{DirBackupMaxPartMiB}}" step="1" required aria-describedby="cfg-dirBackupMaxPartMiBHint">
+          </div>
           <div class="field-row u-inline-11" id="cfg-dirBackupPwdRow">
             <div class="field-info">
               <label class="field-label" for="cfg-dirBackupPwd">{{T "backup.encryption_password"}}</label>

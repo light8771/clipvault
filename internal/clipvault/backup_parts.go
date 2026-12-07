@@ -199,7 +199,7 @@ func (snapshot *exportSnapshot) exportEmailPartFile(password string, scope Expor
 			_ = os.Remove(path)
 		}
 	}()
-	maxID, err := snapshot.exportBackupTo(file, password, scope)
+	maxID, err := snapshot.exportBackupTo(file, password, scope, transfer.MaxJSONBytes)
 	if err != nil {
 		return emailBackupPartFile{}, err
 	}

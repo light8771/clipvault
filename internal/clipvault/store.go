@@ -22,6 +22,7 @@ type Store struct {
 	db              *sql.DB
 	backupDB        *sql.DB
 	imageSnapshotMu sync.RWMutex
+	tagWriteMu      sync.Mutex
 	dbKey           []byte
 	dataDir         string
 }

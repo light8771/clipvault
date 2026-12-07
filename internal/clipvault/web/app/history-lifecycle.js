@@ -28,9 +28,11 @@ export function registerHistoryLifecycle() {
     // 支持 URL 参数快速跳转：
     //   ?q=<text>      直接以文本搜索
     //   ?locate=<id>   定位到时间线中的指定词条（复用 doLocate 逻辑）
+    //   ?tag_id=<id>  从标签管理进入指定标签的历史
     const params = new URLSearchParams(window.location.search);
     const qParam = params.get('q');
     const locateParam = params.get('locate');
+    const tagParam = params.get('tag_id');
     if (locateParam) {
       const id = parseInt(locateParam, 10);
       if (id > 0) {
@@ -43,8 +45,12 @@ export function registerHistoryLifecycle() {
         return;
       }
     }
-    if (qParam !== null) {
-      app.Q.value = qParam;
+    if (qParam !== null) app.Q.value = qParam;
+    if (tagParam !== null && /^[1-9]\d*$/.test(tagParam)) {
+      const id = Number(tagParam);
+      if (Number.isSafeInteger(id)) app.applyTagFilter(id);
+    }
+    if (qParam !== null || tagParam !== null) {
       try {
         history.replaceState(null, '', window.location.pathname);
       } catch (_) {}

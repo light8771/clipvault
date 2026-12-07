@@ -35,8 +35,13 @@ func resolveBackupScope(store *Store, kind string, configured ExportScope, fullF
 	if err != nil {
 		return configured, false, err
 	}
+	tagRevision, err := store.tagRevision(context.Background())
+	if err != nil {
+		return configured, false, err
+	}
 	finish := func(scope ExportScope, fallback bool, err error) (ExportScope, bool, error) {
 		scope.OCRRevision = revision
+		scope.TagRevision = tagRevision
 		return scope, fallback, err
 	}
 	if configured.Mode != "incremental" || forceFull {
@@ -46,9 +51,9 @@ func resolveBackupScope(store *Store, kind string, configured ExportScope, fullF
 	if err != nil {
 		return configured, false, err
 	}
-	// 旧记录的 OCR 修订不在按 ID 的增量范围内，下次自动转全量。
+	// 旧记录的 OCR 或标签修订不在按 ID 的增量范围内，下次自动转全量。
 	// 只确认开始备份前的版本，并发修订会在下次再次触发全量。
-	if wm.OCRRevision != revision {
+	if wm.OCRRevision != revision || wm.TagRevision != tagRevision {
 		return finish(ExportScope{Mode: "full"}, true, nil)
 	}
 	lastFullAt, _ := time.Parse(time.RFC3339, wm.LastFullAt)
@@ -73,7 +78,7 @@ func updateBackupWatermark(store *Store, kind string, scope ExportScope, exporte
 		return wm, nil
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	newWM := BackupWatermark{OCRRevision: scope.OCRRevision, LastItemID: exportedMaxID, LastSentAt: now, LastFullAt: wm.LastFullAt}
+	newWM := BackupWatermark{OCRRevision: scope.OCRRevision, TagRevision: scope.TagRevision, LastItemID: exportedMaxID, LastSentAt: now, LastFullAt: wm.LastFullAt}
 	if scope.Mode != "incremental" {
 		newWM.LastFullAt = now
 	}

@@ -1,5 +1,110 @@
 [
   {
+    "Key": "history.tags.suggestions",
+    "Module": "history",
+    "Description": "标签建议",
+    "ZhCN": "标签建议",
+    "EnUS": "Tag suggestions"
+  },
+  {
+    "Key": "tags.manage.title",
+    "Module": "tags",
+    "Description": "标签管理",
+    "ZhCN": "标签管理",
+    "EnUS": "Tag management"
+  },
+  {
+    "Key": "tags.manage.desc",
+    "Module": "tags",
+    "Description": "查看标签及关联记录数。在此改名或删除会应用到所有关联记录。",
+    "ZhCN": "查看标签及关联记录数。在此改名或删除会应用到所有关联记录。",
+    "EnUS": "View tags and their record counts. Renaming or deleting here affects every linked record."
+  },
+  {
+    "Key": "tags.manage.placeholder",
+    "Module": "tags",
+    "Description": "输入标签名筛选",
+    "ZhCN": "输入标签名筛选",
+    "EnUS": "Filter by tag name"
+  },
+  {
+    "Key": "tags.manage.name_exists",
+    "Module": "tags",
+    "Description": "已有同名标签，请使用其他名称。",
+    "ZhCN": "已有同名标签，请使用其他名称。",
+    "EnUS": "A tag with this name already exists. Choose another name."
+  },
+  {
+    "Key": "tags.manage.window_outside",
+    "Module": "tags",
+    "Description": "这个标签关联了免费浏览范围以外的记录，激活后可全局修改。",
+    "ZhCN": "这个标签关联了免费浏览范围以外的记录，激活后可全局修改。",
+    "EnUS": "This tag includes records outside the free viewing window. Activate to change it for every record."
+  },
+  {
+    "Key": "history.tags.title",
+    "Module": "history",
+    "Description": "标签",
+    "ZhCN": "标签",
+    "EnUS": "Tags"
+  },
+  {
+    "Key": "history.tags.name",
+    "Module": "history",
+    "Description": "标签名",
+    "ZhCN": "标签名",
+    "EnUS": "Tag name"
+  },
+  {
+    "Key": "history.tags.edit",
+    "Module": "history",
+    "Description": "编辑标签",
+    "ZhCN": "编辑标签",
+    "EnUS": "Edit tags"
+  },
+  {
+    "Key": "history.tags.add",
+    "Module": "history",
+    "Description": "添加标签",
+    "ZhCN": "添加标签",
+    "EnUS": "Add tag"
+  },
+  {
+    "Key": "history.tags.fuzzy",
+    "Module": "history",
+    "Description": "模糊查找",
+    "ZhCN": "模糊查找",
+    "EnUS": "Find by partial name"
+  },
+  {
+    "Key": "history.tags.more",
+    "Module": "history",
+    "Description": "更多标签",
+    "ZhCN": "更多标签",
+    "EnUS": "More tags"
+  },
+  {
+    "Key": "history.tags.no_match",
+    "Module": "history",
+    "Description": "没有找到标签",
+    "ZhCN": "没有找到标签",
+    "EnUS": "No tags found"
+  },
+  {
+    "Key": "history.tags.limit",
+    "Module": "history",
+    "Description": "每个标签最多 50 字符",
+    "ZhCN": "每个标签最多 50 字符",
+    "EnUS": "Up to 50 characters per tag"
+  },
+  {
+    "Key": "history.tags.invalid",
+    "Module": "history",
+    "Description": "请输入 1 至 50 字符的标签名",
+    "ZhCN": "请输入 1 至 50 字符的标签名",
+    "EnUS": "Enter a tag name of 1 to 50 characters"
+  },
+  {
     "Key": "common.save",
     "Module": "common",
     "Description": "保存按钮",
@@ -1729,11 +1834,25 @@
     "EnUS": "By date range"
   },
   {
-    "Key": "transfer.range_sep",
+    "Key": "transfer.range_start_date",
     "Module": "transfer",
-    "Description": "日期分隔符",
-    "ZhCN": "至",
-    "EnUS": "to"
+    "Description": "导出范围开始日期",
+    "ZhCN": "开始日期",
+    "EnUS": "Start date"
+  },
+  {
+    "Key": "transfer.range_end_date",
+    "Module": "transfer",
+    "Description": "导出范围结束日期",
+    "ZhCN": "结束日期",
+    "EnUS": "End date"
+  },
+  {
+    "Key": "transfer.range_inclusive_hint",
+    "Module": "transfer",
+    "Description": "导出日期范围时区与边界说明",
+    "ZhCN": "按系统设置中的时区计算，包含开始和结束当天。",
+    "EnUS": "Uses the time zone in System Settings and includes both dates in full."
   },
   {
     "Key": "transfer.start_export",
@@ -3437,11 +3556,46 @@
     "EnUS": "Failed to write the zip"
   },
   {
-    "Key": "backup.err_encrypt",
+    "Key": "backup.err_write_cvexport",
     "Module": "backup",
-    "Description": "加密失败",
-    "ZhCN": "加密失败",
-    "EnUS": "Encryption failed"
+    "Description": "写入加密备份失败",
+    "ZhCN": "写入加密备份失败",
+    "EnUS": "Failed to write the encrypted backup"
+  },
+  {
+    "Key": "backup.err_dir_record_too_large",
+    "Module": "backup",
+    "Description": "单条记录超过目录备份分片上限",
+    "ZhCN": "记录 {id} 单独备份仍超过 {limit} MiB 的分片上限",
+    "EnUS": "Record {id} alone exceeds the {limit} MiB part size limit"
+  },
+  {
+    "Key": "backup.dir_part_size",
+    "Module": "backup",
+    "Description": "目录备份分片大小设置",
+    "ZhCN": "分片大小上限（MiB）",
+    "EnUS": "Part size limit (MiB)"
+  },
+  {
+    "Key": "backup.dir_part_size_hint",
+    "Module": "backup",
+    "Description": "目录备份分片大小说明",
+    "ZhCN": "按压缩、加密前的 JSON 大小分片。单条记录超过此上限时，请调大上限。",
+    "EnUS": "Parts are sized by the JSON before compression and encryption. Increase the limit if a single record exceeds it."
+  },
+  {
+    "Key": "backup.dir_part_size_invalid",
+    "Module": "backup",
+    "Description": "目录备份分片大小无效",
+    "ZhCN": "目录备份分片大小必须是 1 到 {max} MiB 之间的整数",
+    "EnUS": "The directory backup part size must be a whole number from 1 to {max} MiB"
+  },
+  {
+    "Key": "backup.err_dir_publish",
+    "Module": "backup",
+    "Description": "保存已写完的目录备份失败",
+    "ZhCN": "无法将已写完的备份移到最终位置",
+    "EnUS": "Could not move the completed backup into place"
   },
   {
     "Key": "backup.err_max_part_size_positive",

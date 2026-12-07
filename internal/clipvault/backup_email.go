@@ -80,6 +80,17 @@ func (bs *BackupService) doEmailBackup(cfg Config, trigger string, forceFull boo
 
 	// 只有跟踪水位线的范围模式才逐片推进；range 是一次性导出，不动水位线。
 	advancePerPart := scope.Mode == "incremental" || scope.Mode == "full"
+	partScope := scope
+	partScope.Mode = "incremental"
+	if scope.Mode == "full" {
+		previous, wmErr := bs.store.GetBackupWatermark(context.Background(), "email")
+		if wmErr != nil {
+			return fail(now, scope, autoFallback, 0, totalParts, total, wmErr)
+		}
+		// 全量快照的修订号要在最后一片成功后才确认。
+		partScope.OCRRevision = previous.OCRRevision
+		partScope.TagRevision = previous.TagRevision
+	}
 	lastFilename := ""
 	for i, part := range parts {
 		filename := emailBackupFilename(ext, now, i, totalParts)
@@ -92,7 +103,7 @@ func (bs *BackupService) doEmailBackup(cfg Config, trigger string, forceFull boo
 		}
 		lastFilename = filename
 		if advancePerPart && part.endID > 0 {
-			if _, wmErr := updateBackupWatermark(bs.store, "email", ExportScope{Mode: "incremental"}, part.endID); wmErr != nil {
+			if _, wmErr := updateBackupWatermark(bs.store, "email", partScope, part.endID); wmErr != nil {
 				return fail(now, scope, autoFallback, i+1, totalParts, total,
 					fmt.Errorf("%s: %w", templateT("backup.err_progress_after_part", map[string]any{"i": i + 1}), wmErr))
 			}

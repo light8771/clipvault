@@ -3,6 +3,8 @@ package clipvault
 import (
 	"maps"
 	"slices"
+
+	"clipboard_ext/internal/clipvault/transfer"
 )
 
 func DefaultConfig() Config {
@@ -105,6 +107,7 @@ func DefaultConfig() Config {
 		},
 		Backup: BackupConfig{
 			DirBackup: DirBackupConfig{
+				MaxPartMiB:       transfer.MaxJSONMiB,
 				Interval:         24,
 				Scope:            ExportScope{Mode: "full"},
 				FullFallbackDays: 7,

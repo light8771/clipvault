@@ -21,13 +21,116 @@ func TestOversizedJSONCannotBecomeSuccessfulBackup(t *testing.T) {
 	backupDir := t.TempDir()
 	snapshot := backupSnapshotForTest(t, store)
 	defer snapshot.tx.Rollback()
-	path, size, maxID, err := snapshot.writeBackupFileStream(backupDir, time.Now(), "SizeBoundaryPass", scope)
+	path, size, maxID, err := snapshot.writeBackupFileStream(backupDir, time.Now(), "SizeBoundaryPass", scope, transfer.MaxJSONBytes)
 	if !errors.Is(err, transfer.ErrJSONTooLarge) || path != "" || size != 0 || maxID != 0 {
 		t.Fatalf("oversized backup: path=%q size=%d maxID=%d err=%v", path, size, maxID, err)
 	}
 	files, err := os.ReadDir(backupDir)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("failed backup left files: %v, %v", files, err)
+	}
+}
+
+func TestDirectoryBackupSplitsAndRestoresOversizedJSON(t *testing.T) {
+	const records = 49
+	source, _ := imageBackupSizeTestStore(t, records)
+	logger, err := NewDailyLogger(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	service := &BackupService{store: source, logger: logger}
+	backupDir := t.TempDir()
+	cfg := completeScheduledBackupConfig()
+	cfg.Backup.DirBackup.Dir = backupDir
+	cfg.Backup.DirBackup.Scope = ExportScope{Mode: "full"}
+	if err := service.runDirBackupLocked(cfg, backupTriggerStartup, false); err != nil {
+		t.Fatal(err)
+	}
+	status := service.DirStatus()
+	batches, err := os.ReadDir(backupDir)
+	if err != nil || len(batches) != 1 || !batches[0].IsDir() || filepath.Join(backupDir, batches[0].Name()) != status.BackupFile || !status.LastOK {
+		t.Fatalf("backup directory: %v, status=%+v, err=%v", batches, status, err)
+	}
+	parts, err := os.ReadDir(status.BackupFile)
+	if err != nil || len(parts) != 2 || parts[0].Name() != "part-000001.cvexport" || parts[1].Name() != "part-000002.cvexport" {
+		t.Fatalf("backup parts: %v, err=%v", parts, err)
+	}
+	ctx := context.Background()
+	wm, err := source.GetBackupWatermark(ctx, "dir")
+	if err != nil || wm.LastItemID != records {
+		t.Fatalf("watermark: %+v, err=%v", wm, err)
+	}
+	history, err := source.ListBackupHistory(ctx, "dir", 1)
+	if err != nil || len(history) != 1 || !history[0].OK || history[0].Parts != len(parts) || history[0].Items != records {
+		t.Fatalf("backup history: %+v, err=%v", history, err)
+	}
+
+	target, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Close()
+	server := &SearchServer{store: target}
+	for index, part := range parts {
+		func() {
+			encrypted, err := os.Open(filepath.Join(status.BackupFile, part.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer encrypted.Close()
+			plain, err := os.CreateTemp(t.TempDir(), "plain-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer plain.Close()
+			if err := DecryptCVExport(plain, encrypted, cfg.Backup.DirBackup.Password); err != nil {
+				t.Fatal(err)
+			}
+			if err := server.importDecryptedExport(ctx, plain); err != nil {
+				t.Fatal(err)
+			}
+			want := []int{records / 2, records}[index]
+			if count, err := target.CountAll(ctx); err != nil || count != want {
+				t.Fatalf("count after part %d: got %d, want %d, err=%v", index+1, count, want, err)
+			}
+		}()
+	}
+}
+
+func TestDirectoryBackupUsesConfiguredPartSize(t *testing.T) {
+	const records = 3
+	source, _ := imageBackupSizeTestStore(t, records)
+	logger, err := NewDailyLogger(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	service := &BackupService{store: source, logger: logger}
+	cfg := completeScheduledBackupConfig()
+	cfg.Backup.DirBackup.Dir = t.TempDir()
+	cfg.Backup.DirBackup.Scope = ExportScope{Mode: "full"}
+	cfg.Backup.DirBackup.MaxPartMiB = 16
+	if err := service.runDirBackupLocked(cfg, backupTriggerStartup, false); err != nil {
+		t.Fatal(err)
+	}
+	parts, err := os.ReadDir(service.DirStatus().BackupFile)
+	if err != nil || len(parts) != records {
+		t.Fatalf("16 MiB backup: parts=%v, err=%v", parts, err)
+	}
+
+	cfg.Backup.DirBackup.Dir = t.TempDir()
+	cfg.Backup.DirBackup.MaxPartMiB = 8
+	if err := service.runDirBackupLocked(cfg, backupTriggerStartup, false); !errors.Is(err, transfer.ErrJSONTooLarge) {
+		t.Fatalf("8 MiB backup: err=%v", err)
+	}
+	afterFailure, err := os.ReadDir(cfg.Backup.DirBackup.Dir)
+	if err != nil || len(afterFailure) != 0 {
+		t.Fatalf("failed backup left files: %v, %v", afterFailure, err)
+	}
+	wm, err := source.GetBackupWatermark(t.Context(), "dir")
+	if err != nil || wm.LastItemID != records {
+		t.Fatalf("watermark after failure: %+v, err=%v", wm, err)
 	}
 }
 
