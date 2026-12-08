@@ -26,8 +26,10 @@ export function registerHistoryTags() {
   let busy = false;
   const findSuggestions = bindTagSuggestions(findInput, byID('findTagSuggestions'), tag => selectTag(tag.id, tag.name));
   const editSuggestions = bindTagSuggestions(editInput, byID('editTagSuggestions'), tag => {
+    if (busy) return;
     editInput.value = tag.name;
     editInput.focus();
+    mutate(editTagID, tag.name, save);
   });
 
   function button(label, onClick) {
@@ -180,6 +182,7 @@ export function registerHistoryTags() {
       const name = document.createElement('span');
       name.textContent = tag.name;
       const edit = button(t('common.edit'), () => {
+        editSuggestions.clear();
         editTagID = tag.id;
         editInput.value = tag.name;
         save.textContent = t('common.save');
@@ -257,12 +260,10 @@ export function registerHistoryTags() {
   app.openTagEditor = openEditor;
 
   app.renderItemTags = item => {
-    if (!item.tags?.length) return '';
-    const tags = item.tags.slice(0, 3).map(tag =>
+    const tags = (item.tags || []).map(tag =>
       `<button type="button" class="history-tag-chip" data-action="filter-tag" data-tag-id="${Number(tag.id)}" title="${app.esc(tag.name)}">${app.esc(tag.name)}</button>`
     ).join('');
-    const more = item.tags.length > 3 ? `<button type="button" class="history-tag-chip" data-action="edit-tags" data-item-id="${item.id}" aria-label="${app.esc(t('history.tags.edit'))}">+${item.tags.length - 3}</button>` : '';
-    return `<div class="history-item-tags">${tags}${more}</div>`;
+    return `<div class="history-item-tags">${tags}</div>`;
   };
   app.renderEditTagButton = item =>
     `<button type="button" class="ab exp" data-action="edit-tags" data-item-id="${item.id}" title="${app.esc(t('history.tags.edit'))}" aria-label="${app.esc(t('history.tags.edit'))}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h7l11 11-7 7L3 10V3z"/><path d="M7 7h.01"/></svg></button>`;

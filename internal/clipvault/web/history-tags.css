@@ -1,15 +1,31 @@
 .history-item-tags {
+  box-sizing: border-box;
   display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 5px;
   min-width: 0;
-  padding: 0 12px 6px;
+  height: 38px;
+  padding: 4px 12px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--card-border) transparent;
+  -webkit-overflow-scrolling: touch;
 }
+.history-item-tags::-webkit-scrollbar { height: 6px; }
+.history-item-tags::-webkit-scrollbar-track { background: transparent; }
+.history-item-tags::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--card-border); }
 
 .history-tag-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
   overflow: hidden;
-  min-width: 0;
-  max-width: 100%;
-  padding: 3px 8px;
+  height: 22px;
+  padding: 0 8px;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-sm);
   background: var(--p-dim);
@@ -17,11 +33,12 @@
   cursor: pointer;
   font: inherit;
   font-size: .8em;
-  text-overflow: ellipsis;
+  line-height: 1;
   white-space: nowrap;
 }
 
 .history-tag-chip:hover { border-color: var(--p); color: var(--p); }
+.history-tag-chip:focus-visible { outline: 2px solid var(--p); outline-offset: 1px; }
 .history-tag-chip[hidden], .tag-modal-box [hidden], .tag-manager [hidden] { display: none; }
 
 .history-tag-dialog {

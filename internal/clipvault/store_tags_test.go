@@ -3,11 +3,13 @@ package clipvault
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -198,6 +200,96 @@ func TestItemTagsRoundTripAndBackupRevision(t *testing.T) {
 				t.Fatalf("恢复后的关联 = %#v, %d, %v", items, total, err)
 			}
 		})
+	}
+}
+
+func TestImportedMixedTagPersistsBeyondPreviewOrder(t *testing.T) {
+	ctx := t.Context()
+	source := newExportTestStore(t)
+	const mixed = "导入Import混合tag"
+	if err := source.changeItemTag(ctx, 1, 0, mixed, true); err != nil {
+		t.Fatal(err)
+	}
+	var raw bytes.Buffer
+	if _, err := source.StreamExport(ctx, ExportScope{Mode: "full"}, &raw); err != nil {
+		t.Fatal(err)
+	}
+
+	target := newExportTestStore(t)
+	previous := []string{"甲Alpha", "乙Beta", "丙Gamma"}
+	for _, name := range previous {
+		if err := target.changeItemTag(ctx, 1, 0, name, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := target.ImportFullJSONReader(ctx, bytes.NewReader(raw.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	found, err := target.findTags(ctx, mixed, false, false, 0, 0)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("导入后的混合标签候选 = %#v, %v", found, err)
+	}
+	mixedID := found[0].ID
+	if err := target.changeItemTag(ctx, 1, 0, mixed, true); err != nil {
+		t.Fatal(err)
+	}
+
+	items, total, err := target.Search(ctx, SearchOptions{TagID: mixedID, Limit: 50})
+	if err != nil || total != 2 {
+		t.Fatalf("导入标签筛选 = %#v, %d, %v", items, total, err)
+	}
+	if err := target.attachHistoryTags(ctx, items, true); err != nil {
+		t.Fatal(err)
+	}
+	var local *StoredItem
+	for i := range items {
+		if items[i].ID == 1 {
+			local = &items[i]
+		}
+	}
+	if local == nil || len(local.Tags) != 4 {
+		t.Fatalf("已有三条标签的记录关联 = %#v", local)
+	}
+	for i, name := range previous {
+		if local.Tags[i].Name != name {
+			t.Fatalf("标签顺序第 %d 项 = %q，期望 %q", i, local.Tags[i].Name, name)
+		}
+	}
+	if local.Tags[3].Name != mixed {
+		t.Fatalf("旧前三项预览会隐藏的新增标签位置 = %#v", local.Tags)
+	}
+
+	server, auth, session := newMaskTestServer(t, target)
+	auth.GrantSecondaryAuth(session, 1)
+	request := httptest.NewRequest(http.MethodGet, "/?tag_id="+strconv.FormatInt(mixedID, 10), nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+	response := httptest.NewRecorder()
+	server.handleSearch(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("搜索响应 = %d %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Items []struct {
+			ID   int64 `json:"id"`
+			Tags []struct {
+				Name string `json:"name"`
+			} `json:"tags"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	var responseTags []string
+	for _, item := range body.Items {
+		if item.ID != 1 {
+			continue
+		}
+		for _, tag := range item.Tags {
+			responseTags = append(responseTags, tag.Name)
+		}
+	}
+	if !slices.Equal(responseTags, append(slices.Clone(previous), mixed)) {
+		t.Fatalf("搜索响应中的完整标签 = %#v", responseTags)
 	}
 }
 

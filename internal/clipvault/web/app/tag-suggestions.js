@@ -62,6 +62,9 @@ export function bindTagSuggestions(input, list, choose) {
       event.preventDefault();
       const next = current + (event.key === 'ArrowDown' ? 1 : -1);
       (options[next] || input).focus();
+    } else if ((event.key === 'Enter' || event.key === ' ') && current >= 0) {
+      event.preventDefault();
+      options[current].click();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
