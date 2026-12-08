@@ -2,8 +2,10 @@ import { registerHistoryFiles } from './history-files.js';
 import { app } from "./app-context.js";
 import { showCompositePreview } from './composite-content.js';
 import { trapModalFocus } from './modal-controller.js';
+import { utf16PageBounds } from './text-utils.js';
 
 const t = window.clipvaultI18n.t;
+const MODAL_TEXT_PAGE_UNITS = 8192;
 
 export function registerHistoryActions() {
   app.items = new Map();
@@ -95,12 +97,68 @@ export function registerHistoryActions() {
     }
   };
   let previewGeneration = 0;
+  let modalText = '';
+  let modalTextBounds = null;
+  let modalTextPageIndex = 0;
+
+  function textPagerElements() {
+    return {
+      pager: document.getElementById('modalTextPager'),
+      prev: document.getElementById('modalTextPrev'),
+      next: document.getElementById('modalTextNext'),
+      page: document.getElementById('modalTextPage')
+    };
+  }
+
+  function resetModalTextPager() {
+    modalText = '';
+    modalTextBounds = null;
+    modalTextPageIndex = 0;
+    const { pager, prev, next, page } = textPagerElements();
+    if (pager) pager.hidden = true;
+    if (prev) prev.disabled = true;
+    if (next) next.disabled = true;
+    if (page) page.textContent = '';
+  }
+
+  function renderModalTextPage() {
+    if (!modalTextBounds) return;
+    const total = modalTextBounds.length - 1;
+    const start = modalTextBounds[modalTextPageIndex];
+    const end = modalTextBounds[modalTextPageIndex + 1];
+    app.MODAL_PRE.textContent = modalText.slice(start, end);
+    const { pager, prev, next, page } = textPagerElements();
+    if (pager) pager.hidden = total <= 1;
+    if (prev) prev.disabled = modalTextPageIndex === 0;
+    if (next) next.disabled = modalTextPageIndex >= total - 1;
+    if (page) page.textContent = (modalTextPageIndex + 1) + ' / ' + total;
+  }
+
+  function setModalText(text) {
+    modalText = String(text ?? '');
+    modalTextBounds = utf16PageBounds(modalText, MODAL_TEXT_PAGE_UNITS);
+    modalTextPageIndex = 0;
+    renderModalTextPage();
+  }
+
+  function stepModalTextPage(delta) {
+    if (!modalTextBounds) return;
+    const total = modalTextBounds.length - 1;
+    const nextIndex = Math.min(Math.max(modalTextPageIndex + delta, 0), total - 1);
+    if (nextIndex === modalTextPageIndex) return;
+    modalTextPageIndex = nextIndex;
+    renderModalTextPage();
+    const scroller = app.MODAL_PRE.parentElement;
+    if (scroller) scroller.scrollTop = 0;
+  }
+
   function beginPreview(id) {
     app.viewModalTrigger = document.activeElement;
     app.currentModalId = id;
     app.VIEW_MODAL.classList.add('hidden');
     document.body.style.overflow = '';
     app.MODAL_PRE.textContent = '';
+    resetModalTextPager();
     const preview = document.getElementById('modalFilePreview');
     if (preview) preview.innerHTML = '';
     return ++previewGeneration;
@@ -109,6 +167,10 @@ export function registerHistoryActions() {
   app.VIEW_MODAL = document.getElementById('viewModal');
   app.MODAL_PRE = document.getElementById('modalPre');
   app.MODAL_TITLE = document.getElementById('modalTitle');
+  const modalTextPrev = document.getElementById('modalTextPrev');
+  const modalTextNext = document.getElementById('modalTextNext');
+  if (modalTextPrev) modalTextPrev.addEventListener('click', () => stepModalTextPage(-1));
+  if (modalTextNext) modalTextNext.addEventListener('click', () => stepModalTextPage(1));
   app.doView = async function doView(id) {
     const item = app.items.get(id);
     if (!item) return;
@@ -167,7 +229,7 @@ export function registerHistoryActions() {
     } else {
       app.MODAL_TITLE.textContent = t('history.preview_title') + ' · #' + id + (item.sensitive ? ' · ' + t('history.sensitive_tag') : '');
       app.MODAL_PRE.style.display = 'block';
-      app.MODAL_PRE.textContent = displayText;
+      setModalText(displayText);
       const preview = document.getElementById('modalFilePreview');
       if (preview) preview.style.display = 'none';
     }
@@ -179,6 +241,7 @@ export function registerHistoryActions() {
     previewGeneration++;
     app.currentModalId = 0;
     app.MODAL_PRE.textContent = '';
+    resetModalTextPager();
     app.VIEW_MODAL.classList.add('hidden');
     document.body.style.overflow = '';
     app.MODAL_PRE.style.display = 'block';

@@ -132,6 +132,9 @@
   padding: 16px 18px;
 }
 
+#viewModal .modal-box { max-height: 100%; }
+#viewModal .modal-body { min-height: 0; }
+
 .modal-box.export-dialog {
   max-width: 448px;
   max-height: calc(100dvh - 48px);
@@ -220,6 +223,23 @@
 pre.modal-pre::after {
   content: none;
   display: none;
+}
+
+.modal-text-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--card-border);
+  flex-shrink: 0;
+}
+.modal-text-pager[hidden] { display: none; }
+.modal-text-page {
+  min-width: 64px;
+  color: var(--sub);
+  font: 12.5px sans-serif;
+  text-align: center;
 }
 
 /* ── 清理历史弹窗 ─────────────────────────────────────── */

@@ -6237,6 +6237,13 @@
     "EnUS": "Next"
   },
   {
+    "Key": "history.text_preview_truncated",
+    "Module": "history",
+    "Description": "普通文本列表预览截断提示",
+    "ZhCN": "…（已截断，点击查看）",
+    "EnUS": "… (truncated; view to read all)"
+  },
+  {
     "Key": "history.preview_title",
     "Module": "history",
     "Description": "内容预览弹窗标题",

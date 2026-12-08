@@ -665,3 +665,116 @@ test('revoking history access clears previews and cancels stale searches immedia
     elements.delete('pagination');
   }
 });
+
+function installTextPager() {
+  const button = () => ({
+    disabled: true,
+    clickHandler: null,
+    addEventListener(type, handler) { if (type === 'click') this.clickHandler = handler; },
+    click() { this.clickHandler?.(); }
+  });
+  const controls = {
+    pager: { hidden: true },
+    prev: button(),
+    next: button(),
+    page: { textContent: '' }
+  };
+  elements.set('modalTextPager', controls.pager);
+  elements.set('modalTextPrev', controls.prev);
+  elements.set('modalTextNext', controls.next);
+  elements.set('modalTextPage', controls.page);
+  return controls;
+}
+
+function removeTextPager() {
+  for (const id of ['modalTextPager', 'modalTextPrev', 'modalTextNext', 'modalTextPage']) elements.delete(id);
+}
+
+test('普通文本详情按 UTF-16 边界分页，逐页可拼回完整原文', async () => {
+  const controls = installTextPager();
+  registerHistoryActions();
+  globalThis.requestAnimationFrame = fn => fn();
+  const tail = 'b'.repeat(20);
+  const full = 'a'.repeat(8191) + '😀' + tail;
+  app.items.clear();
+  app.items.set(70, { id: 70, recordType: 'content', kind: 'text', text: full, sensitive: false });
+  try {
+    await app.doView(70);
+    const first = app.MODAL_PRE.textContent;
+    assert.equal(first, 'a'.repeat(8191));
+    assert.equal(controls.pager.hidden, false);
+    assert.equal(controls.prev.disabled, true);
+    assert.equal(controls.next.disabled, false);
+    assert.equal(controls.page.textContent, '1 / 2');
+
+    controls.next.click();
+    const second = app.MODAL_PRE.textContent;
+    assert.equal(second, '😀' + tail);
+    assert.equal(first + second, full);
+    assert.equal(controls.prev.disabled, false);
+    assert.equal(controls.next.disabled, true);
+    assert.equal(controls.page.textContent, '2 / 2');
+
+    controls.prev.click();
+    assert.equal(app.MODAL_PRE.textContent, first);
+    assert.equal(controls.page.textContent, '1 / 2');
+  } finally {
+    removeTextPager();
+    delete globalThis.requestAnimationFrame;
+  }
+});
+
+test('短文本详情不显示分页，切换和关闭都不会保留上一段正文', async () => {
+  const controls = installTextPager();
+  registerHistoryActions();
+  globalThis.requestAnimationFrame = fn => fn();
+  const long = 'x'.repeat(8193);
+  app.items.clear();
+  app.items.set(71, { id: 71, recordType: 'content', kind: 'text', text: long, sensitive: false });
+  app.items.set(72, { id: 72, recordType: 'content', kind: 'text', text: 'short text', sensitive: false });
+  try {
+    await app.doView(71);
+    controls.next.click();
+    assert.equal(app.MODAL_PRE.textContent, 'x');
+    await app.doView(72);
+    assert.equal(app.MODAL_PRE.textContent, 'short text');
+    assert.equal(controls.pager.hidden, true);
+    assert.equal(controls.prev.disabled, true);
+    assert.equal(controls.next.disabled, true);
+    app.closeModal();
+    assert.equal(app.MODAL_PRE.textContent, '');
+    assert.equal(controls.pager.hidden, true);
+    assert.equal(controls.prev.disabled, true);
+    assert.equal(controls.next.disabled, true);
+    assert.equal(controls.page.textContent, '');
+  } finally {
+    removeTextPager();
+    delete globalThis.requestAnimationFrame;
+  }
+});
+
+test('历史访问失效清理会同时移除分页正文和可操作控件', async () => {
+  const controls = installTextPager();
+  registerHistoryActions();
+  globalThis.requestAnimationFrame = fn => fn();
+  app.items.clear();
+  app.items.set(73, { id: 73, recordType: 'content', kind: 'text', text: 'z'.repeat(8193), sensitive: false });
+  app.LIST = { innerHTML: 'private card' };
+  app.RC = { textContent: 'private count' };
+  elements.set('pagination', { classList: { add() {} } });
+  try {
+    await app.doView(73);
+    controls.next.click();
+    assert.equal(app.MODAL_PRE.textContent, 'z');
+    clearHistoryContent();
+    assert.equal(app.MODAL_PRE.textContent, '');
+    assert.equal(controls.pager.hidden, true);
+    assert.equal(controls.prev.disabled, true);
+    assert.equal(controls.next.disabled, true);
+    assert.equal(controls.page.textContent, '');
+  } finally {
+    removeTextPager();
+    elements.delete('pagination');
+    delete globalThis.requestAnimationFrame;
+  }
+});

@@ -1,4 +1,44 @@
 import { app } from "./app-context.js";
+
+const t = window.clipvaultI18n.t;
+
+export const TEXT_PREVIEW_MAX_UNITS = 4096;
+
+function highSurrogate(code) {
+  return code >= 0xD800 && code <= 0xDBFF;
+}
+
+function lowSurrogate(code) {
+  return code >= 0xDC00 && code <= 0xDFFF;
+}
+
+function splitsSurrogatePair(text, end) {
+  return end > 0 && end < text.length && highSurrogate(text.charCodeAt(end - 1)) && lowSurrogate(text.charCodeAt(end));
+}
+
+export function truncateUTF16(value, maxUnits) {
+  const text = String(value ?? '');
+  if (text.length <= maxUnits) return { text, truncated: false };
+  let end = maxUnits;
+  if (splitsSurrogatePair(text, end)) end--;
+  return { text: text.slice(0, end), truncated: true };
+}
+
+export function utf16PageBounds(value, maxUnits) {
+  const text = String(value ?? '');
+  if (!text.length) return [0, 0];
+  const bounds = [0];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + maxUnits, text.length);
+    if (end - start > 1 && splitsSurrogatePair(text, end)) end--;
+    if (end === start) end = Math.min(start + maxUnits, text.length);
+    bounds.push(end);
+    start = end;
+  }
+  return bounds;
+}
+
 export function registerTextUtils() {
   app.esc = function esc(v) {
     return String(v).replace(/[&<>"']/g, c => ({
@@ -25,12 +65,18 @@ export function registerTextUtils() {
   // 固定占位由外层 card-body 统一负责，
   // open 只去掉渐隐与「查看」按钮，不改变预览区高度。
   app.textPreviewBody = function textPreviewBody(it, q) {
+    const clipped = truncateUTF16(it.text, TEXT_PREVIEW_MAX_UNITS);
+    const text = clipped.text;
+    const truncation = clipped.truncated ? '\n' + app.esc(t('history.text_preview_truncated')) : '';
+    const body = app.highlight(text, q) + truncation;
     const previewLines = Number.isFinite(app.previewLines) ? app.previewLines : 3;
     if (previewLines > 0) {
-      return { html: `<pre data-clamp="1">${app.highlight(it.text, q)}</pre>`, showView: true };
+      const truncated = clipped.truncated ? ' data-truncated="1"' : '';
+      return { html: `<pre data-clamp="1"${truncated}>${body}</pre>`, showView: true };
     }
-    const long = it.text.length > 500;
-    return { html: `<pre${long ? '' : ' class="open"'}>${app.highlight(it.text, q)}</pre>`, showView: long };
+    const long = clipped.truncated || text.length > 500;
+    const truncated = clipped.truncated ? ' data-truncated="1"' : '';
+    return { html: `<pre${long ? '' : ' class="open"'}${truncated}>${body}</pre>`, showView: long };
   };
   // 渲染后实测：未溢出的文本预览去掉裁剪渐隐，并移除多余的「查看」按钮。
   app.releaseFittingPreviews = function releaseFittingPreviews() {
@@ -39,7 +85,7 @@ export function registerTextUtils() {
       pre.classList.add('open');
       pre.removeAttribute('data-clamp');
       const btn = pre.closest('article')?.querySelector('[data-action="view-item"]');
-      if (btn) btn.remove();
+      if (btn && pre.dataset?.truncated !== '1') btn.remove();
     });
   };
 }
