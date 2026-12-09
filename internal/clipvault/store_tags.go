@@ -49,15 +49,17 @@ func (s *Store) changeItemTag(ctx context.Context, itemID, oldID int64, name str
 	if oldID > 0 {
 		if name != "" {
 			var unchanged bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM item_tags l JOIN tags t ON t.id = l.tag_id
-				WHERE l.item_id = ? AND l.tag_id = ? AND t.name = ?)`, itemID, oldID, name).Scan(&unchanged); err != nil {
+			unchangedQuery := withReliableTagScans(`SELECT EXISTS(
+				SELECT 1 FROM item_tags_scan l JOIN tags_scan t ON t.id = l.tag_id
+				WHERE l.item_id = ? AND l.tag_id = ? AND t.name = ?)`)
+			if err := tx.QueryRowContext(ctx, unchangedQuery, itemID, oldID, name).Scan(&unchanged); err != nil {
 				return err
 			}
 			if unchanged {
 				return nil
 			}
 		}
-		result, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE item_id = ? AND tag_id = ?`, itemID, oldID)
+		result, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE `+itemTagVarcharKey("item_id")+` = ? AND `+itemTagVarcharKey("tag_id")+` = ?`, itemTagIDString(itemID), itemTagIDString(oldID))
 		if err != nil {
 			return err
 		}
@@ -144,9 +146,6 @@ func validatePortableItemTags(item StoredItem) error {
 	return nil
 }
 
-const tagsForItemSQL = `COALESCE((SELECT CAST(to_json(list(struct_pack(id := t.id, name := t.name) ORDER BY t.id)) AS VARCHAR)
-	FROM item_tags l JOIN tags t ON l.tag_id = t.id WHERE l.item_id = clipboard_items.id), '[]')`
-
 func scanExportItem(row rowScanner, item *StoredItem) error {
 	state := storedItemScanState{}
 	var raw string
@@ -184,10 +183,11 @@ func (s *Store) attachHistoryTags(ctx context.Context, items []StoredItem, inclu
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT l.item_id, t.id, t.name FROM item_tags l
-		JOIN tags t ON t.id = l.tag_id JOIN clipboard_items i ON i.id = l.item_id
-		WHERE l.item_id IN (SELECT CAST(value AS BIGINT) FROM json_each(?)) AND (? OR NOT i.sensitive)
-		ORDER BY l.item_id, t.id`, string(raw), includeSensitive)
+	rows, err := s.db.QueryContext(ctx, withReliableTagScans(`SELECT l.item_id, t.id, t.name
+		FROM item_tags_scan l
+		JOIN tags_scan t ON t.id = l.tag_id
+		WHERE l.item_id IN (SELECT CAST(value AS BIGINT) FROM json_each(?))
+		ORDER BY l.item_id, t.id`), string(raw))
 	if err != nil {
 		return err
 	}
@@ -205,30 +205,13 @@ func (s *Store) attachHistoryTags(ctx context.Context, items []StoredItem, inclu
 }
 
 func (s *Store) findTags(ctx context.Context, name string, fuzzy, includeSensitive bool, latestN, offset int) ([]domain.ItemTag, error) {
-	match := "t.name = ?"
-	if fuzzy {
-		match = `t.name ILIKE ? ESCAPE '\'`
-		name = "%" + escapeLike(name) + "%"
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name FROM tags t
-		WHERE `+match+` AND EXISTS (
-			SELECT 1 FROM item_tags l JOIN clipboard_items i ON i.id = l.item_id
-			WHERE l.tag_id = t.id AND (? OR NOT i.sensitive)
-			AND (? = 0 OR i.id >= COALESCE((
-				SELECT id FROM clipboard_items WHERE record_type = 'content' ORDER BY id DESC LIMIT 1 OFFSET ?
-			), 0))
-		) ORDER BY t.name, t.id LIMIT 51 OFFSET ?`, name, includeSensitive, latestN, max(0, latestN-1), offset)
+	stats, err := s.tagVisibilityStats(ctx, name, fuzzy, includeSensitive, latestN, offset)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	tags := make([]domain.ItemTag, 0)
-	for rows.Next() {
-		var tag domain.ItemTag
-		if err := rows.Scan(&tag.ID, &tag.Name); err != nil {
-			return nil, err
-		}
-		tags = append(tags, tag)
+	tags := make([]domain.ItemTag, 0, len(stats))
+	for _, stat := range stats {
+		tags = append(tags, stat.ItemTag)
 	}
-	return tags, rows.Err()
+	return tags, nil
 }

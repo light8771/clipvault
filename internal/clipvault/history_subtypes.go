@@ -37,8 +37,9 @@ func (s *Store) historySubtypeOptions(ctx context.Context, kind string, includeS
 	}
 	args := []any{}
 	if latest > 0 {
-		where += " AND id IN (SELECT id FROM clipboard_items WHERE record_type = 'content' ORDER BY id DESC LIMIT ?)"
-		args = append(args, latest)
+		condition, conditionArgs := latestWindowRequiredCondition("id", RecordTypeContent, latest)
+		where += " AND " + condition
+		args = append(args, conditionArgs...)
 	}
 	args = append(args, kind)
 	rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT types.value->>'subtype' AS subtype FROM (SELECT content_types FROM clipboard_items WHERE "+where+") items, LATERAL json_each(items.content_types) types WHERE types.value->>'kind' = ? ORDER BY subtype", args...)

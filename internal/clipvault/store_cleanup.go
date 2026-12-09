@@ -106,7 +106,7 @@ func (s *Store) Cleanup(ctx context.Context, opts CleanupOptions) (int64, error)
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM item_tags WHERE item_id IN (SELECT id FROM clipboard_items`+where+`)`, args...); err != nil {
+		`DELETE FROM item_tags WHERE `+itemTagVarcharKey("item_id")+` IN (SELECT CAST(id AS VARCHAR) FROM clipboard_items`+where+`)`, args...); err != nil {
 		return 0, err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM clipboard_items`+where, args...)

@@ -8,6 +8,41 @@ import (
 	"clipboard_ext/internal/clipvault/domain"
 )
 
+func TestLatestWindowProjectionsKeepContentAndAllSemantics(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Save(ctx, ClipboardItem{RecordType: RecordTypeContent, Kind: domain.KindText, Format: domain.FormatUnicodeText, Text: "old content"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(ctx, ClipboardItem{RecordType: RecordTypeEvent, EventCode: domain.EventClipboardEmpty}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(ctx, ClipboardItem{RecordType: RecordTypeContent, Kind: domain.KindText, Format: domain.FormatUnicodeText, Text: "new content"}); err != nil {
+		t.Fatal(err)
+	}
+
+	content, total, err := store.Search(ctx, SearchOptions{Limit: 10, RestrictToLatestN: 2})
+	if err != nil || total != 2 || len(content) != 2 {
+		t.Fatalf("content window total=%d len=%d err=%v", total, len(content), err)
+	}
+	for _, item := range content {
+		if item.RecordType != RecordTypeContent {
+			t.Fatalf("content window included event: %#v", item)
+		}
+	}
+	all, total, err := store.Search(ctx, SearchOptions{Limit: 10, IncludeAllRecords: true, RestrictToLatestN: 2})
+	if err != nil || total != 2 || len(all) != 2 {
+		t.Fatalf("all window total=%d len=%d err=%v", total, len(all), err)
+	}
+	if all[0].RecordType != RecordTypeContent || all[1].RecordType != RecordTypeEvent {
+		t.Fatalf("all window projection changed: %#v", all)
+	}
+}
+
 func TestPublicClipboardScopeMatchesContentSearchWithEvents(t *testing.T) {
 	ctx := context.Background()
 	store, err := OpenStore(StoreOptions{DataDir: t.TempDir()})

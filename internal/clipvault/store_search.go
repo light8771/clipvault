@@ -28,13 +28,9 @@ func (s *Store) SourceExeStatsFiltered(ctx context.Context, recordType domain.Hi
 		args = append(args, recordType)
 	}
 	if restrictToLatestN > 0 {
-		if recordType == "" {
-			where += ` AND id IN (SELECT id FROM clipboard_items ORDER BY id DESC LIMIT ?)`
-			args = append(args, restrictToLatestN)
-		} else {
-			where += ` AND id IN (SELECT id FROM clipboard_items WHERE record_type = ? ORDER BY id DESC LIMIT ?)`
-			args = append(args, recordType, restrictToLatestN)
-		}
+		condition, conditionArgs := latestWindowRequiredCondition("id", recordType, restrictToLatestN)
+		where += ` AND ` + condition
+		args = append(args, conditionArgs...)
 	}
 	if !includeSensitive {
 		where += ` AND sensitive = false`
@@ -85,13 +81,9 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]StoredItem, i
 	}
 
 	if opts.RestrictToLatestN > 0 {
-		if effectiveRecordType != "" {
-			conds = append(conds, "id IN (SELECT id FROM clipboard_items WHERE record_type = ? ORDER BY id DESC LIMIT ?)")
-			args = append(args, effectiveRecordType, opts.RestrictToLatestN)
-		} else {
-			conds = append(conds, "id IN (SELECT id FROM clipboard_items ORDER BY id DESC LIMIT ?)")
-			args = append(args, opts.RestrictToLatestN)
-		}
+		condition, conditionArgs := latestWindowRequiredCondition("id", effectiveRecordType, opts.RestrictToLatestN)
+		conds = append(conds, condition)
+		args = append(args, conditionArgs...)
 	}
 
 	terms, err := splitSearchTerms(opts.Query)
@@ -183,8 +175,9 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]StoredItem, i
 		args = append(args, opts.GroupID)
 	}
 	if opts.TagID > 0 {
-		conds = append(conds, "id IN (SELECT item_id FROM item_tags WHERE tag_id = ?)")
-		args = append(args, opts.TagID)
+		tagCondition, tagArg := itemTagIDEqualsCondition("tag_id", opts.TagID)
+		conds = append(conds, itemTagVarcharKey("id")+" IN (SELECT "+itemTagVarcharKey("item_id")+" FROM item_tags WHERE "+tagCondition+")")
+		args = append(args, tagArg)
 	}
 
 	where := ""
@@ -317,8 +310,9 @@ func (s *Store) getPublicClipboardItem(ctx context.Context, id int64, latestN in
 	where := " WHERE id = ? AND record_type = 'content' AND NOT sensitive"
 	args := []any{id}
 	if latestN > 0 {
-		where += " AND id IN (SELECT id FROM clipboard_items WHERE record_type = 'content' ORDER BY id DESC LIMIT ?)"
-		args = append(args, latestN)
+		condition, conditionArgs := latestWindowRequiredCondition("id", domain.HistoryRecordContent, latestN)
+		where += " AND " + condition
+		args = append(args, conditionArgs...)
 	}
 	var item StoredItem
 	err := scanStoredItem(s.db.QueryRowContext(ctx, "SELECT "+clipboardItemReadColumns(true)+" FROM clipboard_items"+where, args...), &item)
@@ -442,7 +436,7 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM item_groups WHERE item_id = ?`, id); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE item_id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE `+itemTagVarcharKey("item_id")+` = ?`, itemTagIDString(id)); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM clipboard_items WHERE id = ?`, id)

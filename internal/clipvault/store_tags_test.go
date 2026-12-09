@@ -59,14 +59,14 @@ func TestItemTagsEditAndSearch(t *testing.T) {
 		t.Fatalf("正文搜索命中了标签 = %d, %v", total, err)
 	}
 	attach(2, tagID, "")
-	if tags, err := store.findTags(ctx, "50%_", true, false, 0, 0); err != nil || len(tags) != 0 {
-		t.Fatalf("最后一条关联移除后仍能找到标签 = %#v, %v", tags, err)
+	if tags, err := store.findTags(ctx, "50%_", true, false, 0, 0); err != nil || len(tags) != 1 || tags[0].ID != tagID {
+		t.Fatalf("最后一条关联移除后的真零标签 = %#v, %v", tags, err)
 	}
 	if err := store.Delete(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
 	var dangling int
-	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM item_tags WHERE item_id = 1").Scan(&dangling); err != nil || dangling != 0 {
+	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM item_tags WHERE "+itemTagVarcharKey("item_id")+" = ?", itemTagIDString(1)).Scan(&dangling); err != nil || dangling != 0 {
 		t.Fatalf("删除记录后关联数 = %d, %v", dangling, err)
 	}
 }
@@ -114,23 +114,23 @@ func TestManagedTagsRenameAndDeleteAllLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tags, err := store.listManagedTags(ctx, "标签", 0, 0)
+	tags, err := store.listManagedTags(ctx, "标签", true, 0, 0)
 	if err != nil || len(tags) != 1 || tags[0].Items != 2 {
 		t.Fatalf("标签管理列表 = %#v, %v", tags, err)
 	}
 	id := tags[0].ID
 	renamed := "统一名称"
-	if err := store.changeManagedTag(ctx, id, &renamed, 1); !errors.Is(err, errTagOutsideWindow) {
+	if err := store.changeManagedTag(ctx, id, &renamed, true, 1); !errors.Is(err, errTagOutsideWindow) {
 		t.Fatalf("变更浏览范围外的标签 = %v", err)
 	}
-	if err := store.changeManagedTag(ctx, id, &renamed, 0); err != nil {
+	if err := store.changeManagedTag(ctx, id, &renamed, true, 0); err != nil {
 		t.Fatal(err)
 	}
-	tags, err = store.listManagedTags(ctx, renamed, 0, 0)
+	tags, err = store.listManagedTags(ctx, renamed, true, 0, 0)
 	if err != nil || len(tags) != 1 || tags[0].ID != id || tags[0].Items != 2 {
 		t.Fatalf("全局改名后的标签 = %#v, %v", tags, err)
 	}
-	if err := store.changeManagedTag(ctx, id, nil, 0); err != nil {
+	if err := store.changeManagedTag(ctx, id, nil, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, total, err := store.Search(ctx, SearchOptions{TagID: id}); err != nil || total != 0 {
@@ -138,6 +138,211 @@ func TestManagedTagsRenameAndDeleteAllLinks(t *testing.T) {
 	}
 	if _, total, err := store.Search(ctx, SearchOptions{}); err != nil || total != 2 {
 		t.Fatalf("删除标签后正文总数 = %d, %v", total, err)
+	}
+}
+
+func TestManagedTagsOneTimeSecondaryTokenSeesSensitiveLinks(t *testing.T) {
+	store := newExportTestStore(t)
+	ctx := t.Context()
+	if err := store.SetSensitive(ctx, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, itemID := range []int64{1, 2} {
+		if err := store.changeItemTag(ctx, itemID, 0, "受保护标签", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server, auth, session := newMaskTestServer(t, store)
+	listHandler := server.requireSecondary(server.handleListManagedTags)
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/tags/manage", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+	result := httptest.NewRecorder()
+	listHandler(result, request)
+	if result.Code != http.StatusForbidden {
+		t.Fatalf("无二次授权的管理列表状态 = %d, body=%s", result.Code, result.Body.String())
+	}
+	if auth.HasSecondaryAuth(session) {
+		t.Fatal("无二次授权的请求建立了缓存授权")
+	}
+
+	listToken, err := auth.GenerateSecondaryToken(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodGet, "/api/v1/tags/manage", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+	request.Header.Set("X-ClipVault-Secondary-Token", listToken)
+	result = httptest.NewRecorder()
+	listHandler(result, request)
+	if result.Code != http.StatusOK {
+		t.Fatalf("一次性 token 的管理列表状态 = %d, body=%s", result.Code, result.Body.String())
+	}
+	if auth.HasSecondaryAuth(session) {
+		t.Fatal("一次性 token 建立了缓存授权")
+	}
+	var listResp struct {
+		Tags []struct {
+			ID    int64 `json:"id"`
+			Items int64 `json:"items"`
+		} `json:"tags"`
+	}
+	if err := json.Unmarshal(result.Body.Bytes(), &listResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(listResp.Tags) != 1 || listResp.Tags[0].Items != 2 {
+		t.Fatalf("一次性 token 的管理列表 = %#v", listResp.Tags)
+	}
+
+	changeToken, err := auth.GenerateSecondaryToken(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodPatch, "/api/v1/tags/manage?id="+strconv.FormatInt(listResp.Tags[0].ID, 10), strings.NewReader(`{"name":"受保护改名"}`))
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-ClipVault-Secondary-Token", changeToken)
+	result = httptest.NewRecorder()
+	server.requireSecondary(server.handleChangeManagedTag)(result, request)
+	if result.Code != http.StatusOK {
+		t.Fatalf("一次性 token 的管理修改状态 = %d, body=%s", result.Code, result.Body.String())
+	}
+	if auth.HasSecondaryAuth(session) {
+		t.Fatal("一次性 token 修改建立了缓存授权")
+	}
+	renamed, err := store.findTags(ctx, "受保护改名", false, true, 0, 0)
+	if err != nil || len(renamed) != 1 || renamed[0].ID != listResp.Tags[0].ID {
+		t.Fatalf("一次性 token 修改后的标签 = %#v, %v", renamed, err)
+	}
+}
+
+func TestManagedTagOneTimeTokenStillRejectsOutsideWindow(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	texts := make([]string, 0, FreeTierVisibleLimit+1)
+	for i := 0; i < FreeTierVisibleLimit+1; i++ {
+		texts = append(texts, "window-"+strconv.Itoa(i))
+	}
+	saveFreeTierItems(t, store, texts)
+	if err := store.changeItemTag(ctx, 1, 0, "窗口保护", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.changeItemTag(ctx, int64(FreeTierVisibleLimit+1), 0, "窗口保护", true); err != nil {
+		t.Fatal(err)
+	}
+	tags, err := store.findTags(ctx, "窗口保护", false, true, 0, 0)
+	if err != nil || len(tags) != 1 {
+		t.Fatalf("窗口保护标签 = %#v, %v", tags, err)
+	}
+	server, auth, session := newMaskTestServer(t, store)
+	server.license = newUnlicensedManager(t)
+	token, err := auth.GenerateSecondaryToken(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPatch, "/api/v1/tags/manage?id="+strconv.FormatInt(tags[0].ID, 10), strings.NewReader(`{"name":"窗口外改名"}`))
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-ClipVault-Secondary-Token", token)
+	result := httptest.NewRecorder()
+	server.requireSecondary(server.handleChangeManagedTag)(result, request)
+	if result.Code != http.StatusPaymentRequired {
+		t.Fatalf("窗口外管理修改状态 = %d, body=%s", result.Code, result.Body.String())
+	}
+}
+
+func TestZeroAssociationTagVisibleReusableAndManageable(t *testing.T) {
+	store := newExportTestStore(t)
+	ctx := t.Context()
+	if err := store.changeItemTag(ctx, 1, 0, "零关联", true); err != nil {
+		t.Fatal(err)
+	}
+	candidates, err := store.findTags(ctx, "零关联", false, true, 0, 0)
+	if err != nil || len(candidates) != 1 {
+		t.Fatalf("初始标签候选 = %#v, %v", candidates, err)
+	}
+	tagID := candidates[0].ID
+	if err := store.changeManagedTag(ctx, tagID+1000, nil, true, 0); !errors.Is(err, ErrItemNotFound) {
+		t.Fatalf("不存在标签的管理删除 = %v", err)
+	}
+	if err := store.changeItemTag(ctx, 1, tagID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	managed, err := store.listManagedTags(ctx, "零关联", true, 0, 0)
+	if err != nil || len(managed) != 1 || managed[0].ID != tagID || managed[0].Items != 0 {
+		t.Fatalf("真零标签管理列表 = %#v, %v", managed, err)
+	}
+	zeroCandidates, err := store.findTags(ctx, "零关联", false, true, 0, 0)
+	if err != nil || len(zeroCandidates) != 1 || zeroCandidates[0].ID != tagID {
+		t.Fatalf("真零标签编辑候选 = %#v, %v", zeroCandidates, err)
+	}
+	renamed := "复用零关联"
+	if err := store.changeManagedTag(ctx, tagID, &renamed, true, 0); err != nil {
+		t.Fatalf("重命名真零标签 = %v", err)
+	}
+	if err := store.changeItemTag(ctx, 2, 0, renamed, true); err != nil {
+		t.Fatal(err)
+	}
+	reused, err := store.findTags(ctx, renamed, false, true, 0, 0)
+	if err != nil || len(reused) != 1 || reused[0].ID != tagID {
+		t.Fatalf("复用真零标签后的候选 = %#v, %v", reused, err)
+	}
+	if err := store.changeItemTag(ctx, 2, tagID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.changeManagedTag(ctx, tagID, nil, true, 0); err != nil {
+		t.Fatalf("删除真零标签 = %v", err)
+	}
+	if tags, err := store.findTags(ctx, renamed, false, true, 0, 0); err != nil || len(tags) != 0 {
+		t.Fatalf("删除真零标签后的候选 = %#v, %v", tags, err)
+	}
+}
+
+func TestManagedTagWindowCountsVisibleAndHidesInvisible(t *testing.T) {
+	store := newExportTestStore(t)
+	ctx := t.Context()
+	if err := store.SetSensitive(ctx, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, itemID := range []int64{1, 2} {
+		if err := store.changeItemTag(ctx, itemID, 0, "共同窗口", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.changeItemTag(ctx, 1, 0, "仅旧窗口", true); err != nil {
+		t.Fatal(err)
+	}
+	shared, err := store.findTags(ctx, "共同窗口", false, true, 0, 0)
+	if err != nil || len(shared) != 1 {
+		t.Fatalf("共享标签候选 = %#v, %v", shared, err)
+	}
+	oldOnly, err := store.findTags(ctx, "仅旧窗口", false, true, 0, 0)
+	if err != nil || len(oldOnly) != 1 {
+		t.Fatalf("旧记录标签候选 = %#v, %v", oldOnly, err)
+	}
+	managed, err := store.listManagedTags(ctx, "窗口", true, 1, 0)
+	if err != nil || len(managed) != 1 || managed[0].ID != shared[0].ID || managed[0].Items != 1 {
+		t.Fatalf("窗口内标签管理列表 = %#v, %v", managed, err)
+	}
+	if _, total, err := store.Search(ctx, SearchOptions{TagID: shared[0].ID, IncludeSensitive: true, RestrictToLatestN: 1}); err != nil || int64(total) != managed[0].Items {
+		t.Fatalf("标签筛选总数 = %d，管理计数 = %d, %v", total, managed[0].Items, err)
+	}
+	renamed := "部分可见改名"
+	if err := store.changeManagedTag(ctx, shared[0].ID, &renamed, true, 1); !errors.Is(err, errTagOutsideWindow) {
+		t.Fatalf("部分可见标签管理修改 = %v", err)
+	}
+	if tags, err := store.findTags(ctx, "仅旧窗口", false, true, 1, 0); err != nil || len(tags) != 0 {
+		t.Fatalf("仅窗口外标签候选 = %#v, %v", tags, err)
+	}
+	if tags, err := store.findTags(ctx, "仅旧窗口", false, false, 0, 0); err != nil || len(tags) != 0 {
+		t.Fatalf("仅权限外标签候选 = %#v, %v", tags, err)
+	}
+	if tags, err := store.findTags(ctx, "仅旧窗口", false, true, 0, 0); err != nil || len(tags) != 1 || tags[0].ID != oldOnly[0].ID {
+		t.Fatalf("授权且全量后的标签候选 = %#v, %v", tags, err)
 	}
 }
 

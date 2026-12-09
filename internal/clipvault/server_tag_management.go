@@ -20,7 +20,7 @@ func (s *SearchServer) handleListManagedTags(w http.ResponseWriter, r *http.Requ
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_tag_search", s.i18nT("history.tags.invalid", nil), err)
 		return
 	}
-	tags, err := s.store.listManagedTags(r.Context(), name, s.managedTagWindow(), offset)
+	tags, err := s.store.listManagedTags(r.Context(), name, true, s.managedTagWindow(), offset)
 	if err != nil {
 		s.writeError(w, err)
 		return
@@ -50,7 +50,7 @@ func (s *SearchServer) handleChangeManagedTag(w http.ResponseWriter, r *http.Req
 		trimmed := strings.TrimSpace(req.Name)
 		name = &trimmed
 	}
-	err = s.store.changeManagedTag(r.Context(), id, name, s.managedTagWindow())
+	err = s.store.changeManagedTag(r.Context(), id, name, true, s.managedTagWindow())
 	switch {
 	case errors.Is(err, errInvalidTag):
 		s.writeAPIError(w, http.StatusBadRequest, "invalid_tag", s.i18nT("history.tags.invalid", nil), nil)

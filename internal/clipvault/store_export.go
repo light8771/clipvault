@@ -338,12 +338,25 @@ func (snapshot *exportSnapshot) writeJSON(scope ExportScope, w io.Writer, maxJSO
 
 // exportItemsQuery builds the clipboard_items SELECT for the given scope.
 func exportItemsQuery(scope ExportScope) (string, []any, error) {
-	base := `SELECT ` + clipboardItemColumns + ", " + tagsForItemSQL + ` FROM clipboard_items`
 	where, args, err := exportScopeWhere(scope)
 	if err != nil {
 		return "", nil, err
 	}
-	return base + where + ` ORDER BY id ASC`, args, nil
+	cte := `WITH ` + reliableItemTagsScanCTE + `, ` + reliableTagsScanCTE + `, item_tag_json AS MATERIALIZED (
+		SELECT l.item_id,
+			CAST(to_json(list(struct_pack(id := t.id, name := t.name) ORDER BY t.id)) AS VARCHAR) AS tags_json
+		FROM item_tags_scan l
+		JOIN tags_scan t ON t.id = l.tag_id
+		WHERE l.item_id IN (SELECT id FROM clipboard_items` + where + `)
+		GROUP BY l.item_id
+	)`
+	base := cte + ` SELECT ` + clipboardItemColumns + `, COALESCE(item_tag_json.tags_json, '[]')
+		FROM clipboard_items
+		LEFT JOIN item_tag_json ON item_tag_json.item_id = clipboard_items.id`
+	allArgs := make([]any, 0, len(args)*2)
+	allArgs = append(allArgs, args...)
+	allArgs = append(allArgs, args...)
+	return base + where + ` ORDER BY clipboard_items.id ASC`, allArgs, nil
 }
 
 // exportLinksQuery builds the item_groups SELECT for the given scope. Links are

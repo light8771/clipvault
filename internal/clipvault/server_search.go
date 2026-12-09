@@ -378,12 +378,12 @@ func (s *SearchServer) handleSensitiveItem(w http.ResponseWriter, r *http.Reques
 	}
 
 	if s.license != nil && !s.license.CanUsePaidFeatures() {
-		pos, perr := s.store.GetPositionByID(r.Context(), id)
-		if perr != nil {
-			s.writeError(w, perr)
+		visible, visibleErr := s.store.isRecordInLatestWindow(r.Context(), id, item.RecordType, FreeTierVisibleLimit)
+		if visibleErr != nil {
+			s.writeError(w, visibleErr)
 			return
 		}
-		if pos >= FreeTierVisibleLimit {
+		if !visible {
 			s.writeAPIError(w, http.StatusPaymentRequired, "window_outside",
 				s.i18nT("api.error.free_window_read", map[string]any{"n": FreeTierVisibleLimit}), nil)
 			return
@@ -414,10 +414,17 @@ func (s *SearchServer) handleItemPosition(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if s.license != nil && !s.license.CanUsePaidFeatures() && pos >= FreeTierVisibleLimit {
-		s.writeAPIError(w, http.StatusPaymentRequired, "window_outside",
-			s.i18nT("api.error.free_window_read", map[string]any{"n": FreeTierVisibleLimit}), nil)
-		return
+	if s.license != nil && !s.license.CanUsePaidFeatures() {
+		visible, visibleErr := s.store.isRecordInLatestWindow(r.Context(), id, item.RecordType, FreeTierVisibleLimit)
+		if visibleErr != nil {
+			s.writeItemLookupError(w, visibleErr)
+			return
+		}
+		if !visible {
+			s.writeAPIError(w, http.StatusPaymentRequired, "window_outside",
+				s.i18nT("api.error.free_window_read", map[string]any{"n": FreeTierVisibleLimit}), nil)
+			return
+		}
 	}
 	s.writeJSON(w, map[string]any{"position": pos})
 }
@@ -425,15 +432,15 @@ func (s *SearchServer) handleItemPosition(w http.ResponseWriter, r *http.Request
 // enforceFreeWindow 免费版（未激活）写操作门控：与读窗口语义一致，
 // 窗口外（最近 FreeTierVisibleLimit 条之外）的记录不允许删除/收藏等写操作。
 // 返回 true 表示已拦截并写出 402 响应，调用方应直接 return。
-// 与 handleSensitiveItem/handleItemPosition 的读窗口门控共用 GetPositionByID 判定。
+// 与 handleSensitiveItem/handleItemPosition 的读窗口门控共用存储层可见窗口判定。
 func (s *SearchServer) enforceFreeWindow(w http.ResponseWriter, r *http.Request, id int64) bool {
 	if s.license != nil && !s.license.CanUsePaidFeatures() {
-		pos, perr := s.store.GetPositionByID(r.Context(), id)
-		if perr != nil {
-			s.writeItemLookupError(w, perr)
+		visible, visibleErr := s.store.isRecordInLatestWindow(r.Context(), id, RecordTypeContent, FreeTierVisibleLimit)
+		if visibleErr != nil {
+			s.writeItemLookupError(w, visibleErr)
 			return true
 		}
-		if pos >= FreeTierVisibleLimit {
+		if !visible {
 			s.writeAPIError(w, http.StatusPaymentRequired, "window_outside",
 				s.i18nT("api.error.free_window_write", map[string]any{"n": FreeTierVisibleLimit}), nil)
 			return true

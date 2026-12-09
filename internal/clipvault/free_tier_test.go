@@ -3,6 +3,7 @@ package clipvault
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -154,6 +155,56 @@ func TestHandleSearchFreeTierWindow(t *testing.T) {
 	resp = search(licensed, "/api/v1/items?q=ancient&limit=500")
 	if got := int(resp["total"].(float64)); got != 1 {
 		t.Fatalf("licensed query total=%d, want 1", got)
+	}
+}
+
+func TestFreeTierWindowBoundaryDeleteBackfillAndEvents(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	texts := make([]string, 0, FreeTierVisibleLimit+1)
+	texts = append(texts, "outside-backfill")
+	for i := 0; i < FreeTierVisibleLimit; i++ {
+		texts = append(texts, "visible-"+strconv.Itoa(i))
+	}
+	saveFreeTierItems(t, store, texts)
+	for i := 0; i < 7; i++ {
+		if err := store.Save(ctx, ClipboardItem{RecordType: RecordTypeEvent, EventCode: domain.EventClipboardEmpty}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	all, total, err := store.Search(ctx, SearchOptions{Limit: 200})
+	if err != nil || total != FreeTierVisibleLimit+1 || len(all) != FreeTierVisibleLimit+1 {
+		t.Fatalf("setup search total=%d len=%d err=%v", total, len(all), err)
+	}
+	outsideID := all[FreeTierVisibleLimit].ID
+	boundaryID := all[FreeTierVisibleLimit-1].ID
+	visible, total, err := store.Search(ctx, SearchOptions{Limit: 200, RestrictToLatestN: FreeTierVisibleLimit})
+	if err != nil || total != FreeTierVisibleLimit || len(visible) != FreeTierVisibleLimit {
+		t.Fatalf("window search total=%d len=%d err=%v", total, len(visible), err)
+	}
+	if visible[len(visible)-1].ID != boundaryID {
+		t.Fatalf("100th visible id=%d, want boundary %d", visible[len(visible)-1].ID, boundaryID)
+	}
+	if _, err := store.getPublicClipboardItem(ctx, boundaryID, FreeTierVisibleLimit); err != nil {
+		t.Fatalf("boundary item is not readable: %v", err)
+	}
+	if _, err := store.getPublicClipboardItem(ctx, outsideID, FreeTierVisibleLimit); !errors.Is(err, ErrItemNotFound) {
+		t.Fatalf("101st item readable before backfill: %v", err)
+	}
+	if err := store.Delete(ctx, all[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.getPublicClipboardItem(ctx, outsideID, FreeTierVisibleLimit); err != nil {
+		t.Fatalf("101st item did not backfill after delete: %v", err)
+	}
+	if _, total, err := store.Search(ctx, SearchOptions{Query: "outside-backfill", RestrictToLatestN: FreeTierVisibleLimit}); err != nil || total != 1 {
+		t.Fatalf("backfilled search total=%d err=%v, want 1", total, err)
 	}
 }
 

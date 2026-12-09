@@ -178,12 +178,12 @@ func (s *SearchServer) loadAuthorizedItem(w http.ResponseWriter, r *http.Request
 		return StoredItem{}, false
 	}
 	if s.license != nil && !s.license.CanUsePaidFeatures() {
-		position, positionErr := s.store.GetPositionByID(r.Context(), id)
-		if positionErr != nil {
-			s.writeError(w, positionErr)
+		visible, visibleErr := s.store.isRecordInLatestWindow(r.Context(), id, item.RecordType, FreeTierVisibleLimit)
+		if visibleErr != nil {
+			s.writeError(w, visibleErr)
 			return StoredItem{}, false
 		}
-		if position >= FreeTierVisibleLimit {
+		if !visible {
 			s.writeAPIError(w, http.StatusPaymentRequired, "window_outside", s.i18nT("api.error.free_window_generic", nil), nil)
 			return StoredItem{}, false
 		}
@@ -198,7 +198,7 @@ func (s *SearchServer) loadAuthorizedItem(w http.ResponseWriter, r *http.Request
 // 调用方据此返回 402（与 enforceFreeWindow / handleItemPosition 语义一致，#2b）。
 var ErrFreeWindowOutside = errors.New("file record is outside the free-tier visible window")
 
-// ErrFileRefLookup 表示 resolveRecordedFile 在存储层/IO 查询（GetPositionByID、GetByID）
+// ErrFileRefLookup 表示 resolveRecordedFile 在存储层/IO 查询（记录读取、可见窗口判定）
 // 失败时返回。调用方据此返回 5xx（与 enforceFreeWindow / handleItemPosition 对同类错误的处理
 // 对齐），避免把 DuckDB 查询故障误报成 400 客户端参数错误。原始错误通过 %v 保留在链中便于日志。
 var ErrFileRefLookup = errors.New("file reference lookup failed")
@@ -223,11 +223,11 @@ func (s *SearchServer) resolveRecordedFile(r *http.Request) (string, bool, error
 	}
 
 	if s.license != nil && !s.license.CanUsePaidFeatures() {
-		pos, perr := s.store.GetPositionByID(r.Context(), itemID)
-		if perr != nil {
-			return "", false, fmt.Errorf("%w: resolve position: %v", ErrFileRefLookup, perr)
+		visible, visibleErr := s.store.isRecordInLatestWindow(r.Context(), itemID, item.RecordType, FreeTierVisibleLimit)
+		if visibleErr != nil {
+			return "", false, fmt.Errorf("%w: resolve visibility: %v", ErrFileRefLookup, visibleErr)
 		}
-		if pos >= FreeTierVisibleLimit {
+		if !visible {
 			return "", false, ErrFreeWindowOutside
 		}
 	}
